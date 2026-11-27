@@ -29,7 +29,7 @@ test("Ungenau platzierte Öffnungen werden in die Wand eingepasst", () => {
 
 test("Öffnungen ohne Wand werden ausgelassen statt falsch gezeichnet", () => {
   const plan = example();
-  plan.windows.push({ a: { x: 100, y: 200 }, b: { x: 200, y: 200 } });
+  plan.windows.push({ a: { x: 100, y: 200 }, b: { x: 200, y: 200 }, width: 100 });
   const svg = renderSvg(plan);
   assert.equal(count(svg, 'fill="#bfe3ea"'), plan.windows.length - 1);
 });

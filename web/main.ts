@@ -465,6 +465,8 @@ const editor = new Editor(graphic, {
   wallStraight: $<HTMLInputElement>("wall-straight"),
   wallTip: $("walltip"),
   zoomReset: $<HTMLButtonElement>("zoom-reset"),
+  doorOptions: $("dooroptions"),
+  doorW: $<HTMLInputElement>("d-w"),
   furnOptions: $("furnoptions"),
   furnW: $<HTMLInputElement>("f-w"),
   furnH: $<HTMLInputElement>("f-h"),

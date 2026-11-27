@@ -67,6 +67,9 @@ export const Room = z.object({
 export const Door = z.object({
   a: Point.describe("Erster Rand der Türöffnung, auf der Wandachse"),
   b: Point.describe("Zweiter Rand der Türöffnung, auf der Wandachse"),
+  width: z
+    .number()
+    .describe("Breite der Öffnung in cm laut Maßangabe im Plan (z. B. 88.5 bei '88⁵/2.01'). 0, wenn kein Maß lesbar ist."),
   symbol: z
     .enum(["arc", "triangle", "leaf", "none"])
     .describe(
@@ -83,6 +86,9 @@ export const Door = z.object({
 export const Window = z.object({
   a: Point.describe("Erster Rand der Fensteröffnung, auf der Wandachse"),
   b: Point.describe("Zweiter Rand der Fensteröffnung, auf der Wandachse"),
+  width: z
+    .number()
+    .describe("Breite der Fensteröffnung in cm laut Maßkette im Plan (z. B. 126). 0, wenn kein Maß lesbar ist."),
 });
 
 export const Passage = z.object({
@@ -143,3 +149,24 @@ export type Furniture = z.infer<typeof Furniture>;
 export type FloorPlan = z.infer<typeof FloorPlan>;
 export type RoomType = (typeof ROOM_TYPES)[number];
 export type FurnitureType = (typeof FURNITURE_TYPES)[number];
+
+/**
+ * Setzt Türen und Fenster auf ihre im Plan vermaßte Breite: Die Mitte bleibt, die Ränder a und b
+ * rücken auf den Abstand "width". Unplausible oder fehlende Maße bleiben unberücksichtigt.
+ */
+export function applyOpeningWidths(plan: FloorPlan): FloorPlan {
+  for (const o of [...plan.doors, ...plan.windows]) {
+    const len = Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y);
+    if (!len) continue;
+    if (!(o.width >= 40 && o.width <= 600)) {
+      o.width = Math.round(len * 2) / 2;
+      continue;
+    }
+    const k = o.width / len / 2;
+    const m = { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 };
+    const d = { x: o.b.x - o.a.x, y: o.b.y - o.a.y };
+    o.a = { x: m.x - d.x * k, y: m.y - d.y * k };
+    o.b = { x: m.x + d.x * k, y: m.y + d.y * k };
+  }
+  return plan;
+}

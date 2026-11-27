@@ -53,7 +53,7 @@ type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Türen lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
@@ -75,6 +75,8 @@ export class Editor {
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
     wallEnd?: Point;
+    /** Rand einer Tür oder eines Fensters, der gezogen wird (ändert die Breite) */
+    openingEnd?: "a" | "b";
     /** Länge der gezogenen Tür und Abstand des Griffpunkts zur Türmitte */
     door?: { length: number; grab: Point; probe: ReturnType<typeof wallProbe> };
     edges?: { a: Point; b: Point }[];
@@ -120,6 +122,8 @@ export class Editor {
       wallStraight: HTMLInputElement;
       wallTip: HTMLElement;
       zoomReset: HTMLButtonElement;
+      doorOptions: HTMLElement;
+      doorW: HTMLInputElement;
       furnOptions: HTMLElement;
       furnW: HTMLInputElement;
       furnH: HTMLInputElement;
@@ -195,6 +199,21 @@ export class Editor {
         this.render();
       });
     }
+    ui.doorW.addEventListener("change", () => {
+      const d = this.opening();
+      const value = Number(ui.doorW.value);
+      const len = d ? Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) : 0;
+      if (!d || !len || !(value >= 40 && value <= 400)) return;
+      this.remember();
+      // Die Mitte der Tür bleibt stehen
+      const k = value / len / 2;
+      const m = { x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 };
+      const v = { x: d.b.x - d.a.x, y: d.b.y - d.a.y };
+      d.a = { x: m.x - v.x * k, y: m.y - v.y * k };
+      d.b = { x: m.x + v.x * k, y: m.y + v.y * k };
+      d.width = value;
+      this.render();
+    });
     container.addEventListener("contextmenu", (event) => {
       if (this.tool !== "trace") return;
       event.preventDefault();
@@ -349,6 +368,11 @@ export class Editor {
       }
       const f = kind === "furniture" ? this.plan.furniture[this.selected!.index] : undefined;
       this.ui.furnOptions.hidden = !f;
+      const door = this.opening();
+      this.ui.doorOptions.hidden = !door;
+      if (door && document.activeElement !== this.ui.doorW) {
+        this.ui.doorW.value = String(Math.round(Math.hypot(door.b.x - door.a.x, door.b.y - door.a.y) * 2) / 2);
+      }
       if (f) {
         const set = (input: HTMLInputElement, value: number) => {
           if (document.activeElement !== input) input.value = String(Math.round(value));
@@ -404,6 +428,13 @@ export class Editor {
   private thickness(): number {
     const value = Number(this.ui.wallThickness.value);
     return Number.isFinite(value) ? Math.min(80, Math.max(4, Math.round(value * 2) / 2)) : 11.5;
+  }
+
+  /** Die ausgewählte Tür oder das ausgewählte Fenster */
+  private opening() {
+    const sel = this.selected;
+    if (!this.plan || !sel) return undefined;
+    return sel.kind === "door" ? this.plan.doors[sel.index] : sel.kind === "window" ? this.plan.windows[sel.index] : undefined;
   }
 
   /** Griff des ausgewählten Möbels unter dem Zeiger */
@@ -526,6 +557,10 @@ export class Editor {
         return { kind: "label", index: i };
       }
     }
+    for (const [i, w] of plan.windows.entries()) {
+      const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+      if (len && distToSegment(p, w.a, w.b) <= 20) return { kind: "window", index: i };
+    }
     // Türen: Trefferfläche ist die Öffnung samt Aufschlagbereich auf beiden Seiten der Wand
     let best: { index: number; dist: number } | undefined;
     for (const [i, d] of plan.doors.entries()) {
@@ -586,6 +621,15 @@ export class Editor {
         this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, handle, from: { ...f } };
         return;
       }
+      const open = this.opening();
+      if (open) {
+        const reach = (this.unit() / this.zoom.k) * 1.1;
+        const end = Math.hypot(p.x - open.a.x, p.y - open.a.y) <= reach ? "a" : Math.hypot(p.x - open.b.x, p.y - open.b.y) <= reach ? "b" : undefined;
+        if (end) {
+          this.drag = { start: p, origin: { ...open[end] }, moved: false, openingEnd: end };
+          return;
+        }
+      }
       this.selected = this.hit(p);
       const sel = this.selected;
       if (sel?.kind === "furniture") {
@@ -593,8 +637,8 @@ export class Editor {
         this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, from: { ...f } };
       } else if (sel?.kind === "label") {
         this.drag = { start: p, origin: { ...this.labelRoom(sel.index).label }, moved: false };
-      } else if (sel?.kind === "door") {
-        const d = this.plan!.doors[sel.index];
+      } else if (sel?.kind === "door" || sel?.kind === "window") {
+        const d = this.opening()!;
         const mid = { x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 };
         // Die Wand wird ohne diese Tür abgetastet, sonst zählt ihre eigene Öffnung nicht als Wand
         this.drag = {
@@ -661,8 +705,19 @@ export class Editor {
         this.drag.edges = snapEdges(this.plan!);
       }
       const snapping = this.ui.snap.checked && !event.altKey;
-      if (this.selected.kind === "door" && this.drag.door) {
-        this.moveDoor(this.selected.index, p, this.drag.door);
+      const open = this.opening();
+      if (open && this.drag.openingEnd) {
+        // Der gezogene Rand wandert entlang der Wand, der andere bleibt stehen
+        const end = this.drag.openingEnd;
+        const fixed = open[end === "a" ? "b" : "a"];
+        const from = this.drag.origin;
+        const len = Math.hypot(from.x - fixed.x, from.y - fixed.y) || 1;
+        const d = { x: (from.x - fixed.x) / len, y: (from.y - fixed.y) / len };
+        const t = Math.max(40, Math.round((p.x - fixed.x) * d.x + (p.y - fixed.y) * d.y));
+        open[end] = { x: fixed.x + d.x * t, y: fixed.y + d.y * t };
+        open.width = t;
+      } else if (open && this.drag.door) {
+        this.moveOpening(open, p, this.drag.door);
       } else if (this.selected.kind === "wall" && this.drag.wallEnd) {
         const w = this.plan!.walls[this.selected.index];
         w.a = { x: this.drag.origin.x + dx, y: this.drag.origin.y + dy };
@@ -740,9 +795,12 @@ export class Editor {
    * der Wand aus und schlägt in den Raum auf, auf dessen Seite der Zeiger steht. Die alte Öffnung
    * schließt sich von selbst, weil Wände überall dort stehen, wo keine Öffnung liegt.
    */
-  private moveDoor(index: number, p: Point, info: { length: number; probe: ReturnType<typeof wallProbe> }) {
+  private moveOpening(
+    door: FloorPlan["doors"][number] | FloorPlan["windows"][number],
+    p: Point,
+    info: { length: number; grab: Point; probe: ReturnType<typeof wallProbe> },
+  ) {
     const plan = this.plan!;
-    const door = plan.doors[index];
     let spot: Point | undefined;
     for (let r = 0; r <= 90 && !spot; r += 3) {
       for (let i = 0; i < (r ? 16 : 1) && !spot; i++) {
@@ -758,7 +816,7 @@ export class Editor {
     // Bisherige Richtung von a nach b möglichst beibehalten, damit der Anschlag nicht springt
     if (d.x * (door.b.x - door.a.x) + d.y * (door.b.y - door.a.y) < 0) d = { x: -d.x, y: -d.y };
     // Entlang der Wand auf den Zeiger schieben
-    const t = (p.x - wall.center.x) * d.x + (p.y - wall.center.y) * d.y;
+    const t = (p.x - info.grab.x - wall.center.x) * d.x + (p.y - info.grab.y - wall.center.y) * d.y;
     const c = { x: wall.center.x + d.x * t, y: wall.center.y + d.y * t };
     const half = info.length / 2;
     const end = (sign: number) => ({ x: c.x + d.x * half * sign, y: c.y + d.y * half * sign });
@@ -773,7 +831,7 @@ export class Editor {
       return plan.rooms.find((r) => r.polygon.length >= 3 && inPolygon(q, r.polygon));
     };
     const room = roomAt(side) ?? roomAt(-side);
-    if (room) {
+    if (room && "swingInto" in door) {
       door.swingInto = room.id;
       door.reverse = false;
     }
@@ -861,6 +919,7 @@ export class Editor {
     this.remember();
     if (sel.kind === "furniture") this.plan.furniture.splice(sel.index, 1);
     else if (sel.kind === "door") this.plan.doors.splice(sel.index, 1);
+    else if (sel.kind === "window") this.plan.windows.splice(sel.index, 1);
     else this.plan.walls.splice(sel.index, 1);
     this.selected = undefined;
     this.render();

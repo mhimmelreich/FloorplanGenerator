@@ -46,7 +46,7 @@ export function furnitureHandles(
 }
 
 export interface Selection {
-  kind: "furniture" | "wall" | "label" | "door";
+  kind: "furniture" | "wall" | "label" | "door" | "window";
   index: number;
 }
 
@@ -571,6 +571,20 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     out.push(
       `<circle cx="${n((d.a.x + d.b.x) / 2)}" cy="${n((d.a.y + d.b.y) / 2)}" r="${n(r)}" fill="#2f7fd1" fill-opacity="0.12" stroke="#2f7fd1" stroke-width="${n(u * 0.25)}" stroke-dasharray="${n(u * 0.7)} ${n(u * 0.5)}"/>`,
     );
+  }
+  // Öffnungen: Markierung entlang der Wand und je ein Griff an beiden Rändern zum Ändern der Breite
+  const opening = sel?.kind === "door" ? plan.doors[sel.index] : sel?.kind === "window" ? plan.windows[sel.index] : undefined;
+  if (opening) {
+    const hu = u / (options.zoom ?? 1);
+    out.push(
+      `<line x1="${n(opening.a.x)}" y1="${n(opening.a.y)}" x2="${n(opening.b.x)}" y2="${n(opening.b.y)}" stroke="#2f7fd1" stroke-width="${n(hu * 0.3)}"/>`,
+    );
+    const deg = (Math.atan2(opening.b.y - opening.a.y, opening.b.x - opening.a.x) * 180) / Math.PI;
+    for (const e of [opening.a, opening.b]) {
+      out.push(
+        `<rect x="${n(-hu * 0.4)}" y="${n(-hu * 0.4)}" width="${n(hu * 0.8)}" height="${n(hu * 0.8)}" transform="translate(${n(e.x)} ${n(e.y)}) rotate(${n(deg)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
+      );
+    }
   }
   if (options.guide) {
     const g = options.guide;
