@@ -93,6 +93,17 @@ const n = (v: number) => Math.round(v * 100) / 100;
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Schriftstil eines Textes als SVG-Attribute */
+function styleAttrs(style: { bold?: boolean; underline?: boolean; outline?: boolean } | undefined, size: number): string {
+  return (
+    ` font-weight="${style?.bold ? 700 : 500}"` +
+    (style?.underline ? ` text-decoration="underline"` : "") +
+    (style?.outline === false
+      ? ""
+      : ` paint-order="stroke" stroke="#ffffff" stroke-opacity="0.55" stroke-width="${n(size * 0.22)}" stroke-linejoin="round"`)
+  );
+}
+
 // ---------- Geometrie ----------
 
 export function inPolygon(p: Point, poly: Point[]): boolean {
@@ -618,7 +629,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     if (!r.name.trim()) continue;
     const p = inPolygon(r.label, r.polygon) ? r.label : centroid(r.polygon);
     out.push(
-      `<text x="${n(p.x)}" y="${n(p.y)}" font-size="${n(fs)}" font-weight="500" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#ffffff" stroke-opacity="0.55" stroke-width="${n(fs * 0.22)}" stroke-linejoin="round">${esc(r.name)}</text>`,
+      `<text x="${n(p.x)}" y="${n(p.y)}" font-size="${n(fs)}" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central"${styleAttrs(r.style, fs)}>${esc(r.name)}</text>`,
     );
   }
 
@@ -651,8 +662,14 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   (plan.texts ?? []).forEach((t, i) => {
     const picked = options.selected?.kind === "text" && options.selected.index === i;
     out.push(
-      `<text data-edit="text" data-index="${i}" x="${n(t.x)}" y="${n(t.y)}" font-size="${n(t.size)}" font-weight="500" fill="${esc(t.color)}" text-anchor="middle" dominant-baseline="central" style="cursor:move"${picked ? ` text-decoration="underline"` : ""}>${esc(t.text)}</text>`,
+      `<text data-edit="text" data-index="${i}" x="${n(t.x)}" y="${n(t.y)}" font-size="${n(t.size)}" fill="${esc(t.color)}" text-anchor="middle" dominant-baseline="central" style="cursor:move"${styleAttrs(t.style, t.size)}>${esc(t.text)}</text>`,
     );
+    if (picked) {
+      const half = t.text.length * t.size * 0.29 + t.size * 0.3;
+      out.push(
+        `<rect x="${n(t.x - half)}" y="${n(t.y - t.size * 0.75)}" width="${n(half * 2)}" height="${n(t.size * 1.5)}" fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}" stroke-dasharray="${n(u * 0.6)} ${n(u * 0.4)}" pointer-events="none"/>`,
+      );
+    }
   });
   if (options.dimensions) {
     // Maße wie auf Bauplänen: unter einem Meter in cm, darüber in m

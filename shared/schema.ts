@@ -54,7 +54,12 @@ export const FURNITURE_TYPES = [
   "stairs_winder_right",
 ] as const;
 
+/** Nur im Editor: Schriftstil eines Textes. Fehlt ein Wert, gilt der Standard (nicht fett, nicht unterstrichen, mit Kontur). */
+export const TextStyle = z.object({ bold: z.boolean().optional(), underline: z.boolean().optional(), outline: z.boolean().optional() });
+export type TextStyle = z.infer<typeof TextStyle>;
+
 export const Room = z.object({
+  style: TextStyle.optional(),
   id: z.string().describe("Eindeutige Kennung, z. B. 'r1'"),
   name: z.string().describe("Beschriftung wie im Plan, z. B. 'Wohnen', 'Küche', 'Bad'"),
   type: z.enum(ROOM_TYPES),
@@ -148,7 +153,7 @@ export const FloorPlan = z.object({
   note: z.string().optional(),
   /** Nur im Editor: frei platzierte Texte, Lage und Größe in cm */
   texts: z
-    .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string() }))
+    .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), style: TextStyle.optional() }))
     .optional(),
   /** Nur im Editor: optionaler Banner */
   banner: Banner.optional(),
@@ -226,4 +231,5 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true }).extend({ furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true })) });
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true }).extend({
+  rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true })) });

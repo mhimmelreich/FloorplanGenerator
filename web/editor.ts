@@ -264,6 +264,23 @@ export class Editor {
       const sel = this.selected;
       if (sel?.kind === "text") edit((plan) => (plan.texts![sel.index].color = (e.target as HTMLInputElement).value));
     });
+    const styled = () => {
+      const sel = this.selected;
+      if (sel?.kind === "label") return this.labelRoom(sel.index);
+      if (sel?.kind === "text") return this.plan?.texts?.[sel.index];
+      return undefined;
+    };
+    for (const button of el("t-toggles").querySelectorAll<HTMLButtonElement>("button")) {
+      button.addEventListener("click", () => {
+        const key = button.dataset.style as "bold" | "underline" | "outline";
+        if (!styled()) return;
+        edit(() => {
+          const item = styled()!;
+          const now = key === "outline" ? item.style?.outline !== false : !!item.style?.[key];
+          item.style = { ...item.style, [key]: !now };
+        });
+      });
+    }
     el("add-text").addEventListener("click", () => {
       if (!this.plan) return;
       this.setTool("select");
@@ -580,6 +597,11 @@ export class Editor {
       const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
       byId("textoptions").hidden = !textKind;
       byId("t-style").hidden = kind !== "text";
+      const look = kind === "label" ? this.labelRoom(this.selected!.index).style : kind === "text" ? this.plan.texts?.[this.selected!.index]?.style : undefined;
+      for (const button of byId("t-toggles").querySelectorAll<HTMLButtonElement>("button")) {
+        const key = button.dataset.style as "bold" | "underline" | "outline";
+        button.classList.toggle("active", key === "outline" ? look?.outline !== false : !!look?.[key]);
+      }
       const freeText = kind === "text" ? this.plan.texts?.[this.selected!.index] : undefined;
       if (textKind && active !== byId("t-text")) byId("t-text").value = freeText?.text ?? (kind === "label" ? this.labelRoom(this.selected!.index).name : "");
       if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
