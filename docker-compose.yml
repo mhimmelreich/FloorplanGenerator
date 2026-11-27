@@ -7,6 +7,10 @@ services:
     environment:
       TZ: Europe/Berlin
       PORT: 3000
+      # Eingabebild und erkanntes Modell jeder Analyse, zur Fehlersuche
+      FLOORPLAN_DEBUG_DIR: /data/debug
+    volumes:
+      - debug:/data/debug
     networks:
       - proxy
     labels:
@@ -27,6 +31,9 @@ services:
       retries: 3
       start_period: 20s
       start_interval: 2s
+
+volumes:
+  debug:
 
 networks:
   proxy:

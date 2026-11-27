@@ -62,6 +62,7 @@ app.post("/api/analyze", async (req, res) => {
       hint: typeof hint === "string" ? hint : undefined,
       title: typeof title === "string" ? title : undefined,
     });
+    saveDebug(match[2], mediaType, plan);
     res.json({ plan });
   } catch (error) {
     if (error instanceof AnalyzeError) {
@@ -72,6 +73,20 @@ app.post("/api/analyze", async (req, res) => {
     res.status(500).json({ error: "Die Analyse ist fehlgeschlagen." });
   }
 });
+
+/** Legt Eingabebild und erkanntes Modell ab, wenn FLOORPLAN_DEBUG_DIR gesetzt ist. */
+function saveDebug(imageBase64: string, mediaType: string, plan: unknown) {
+  const dir = process.env.FLOORPLAN_DEBUG_DIR;
+  if (!dir) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    fs.writeFileSync(path.join(dir, `${stamp}.${mediaType.split("/")[1]}`), Buffer.from(imageBase64, "base64"));
+    fs.writeFileSync(path.join(dir, `${stamp}.json`), JSON.stringify(plan, null, 2));
+  } catch (error) {
+    console.error("Debug-Ablage fehlgeschlagen:", error);
+  }
+}
 
 const dist = path.join(root, "dist");
 if (fs.existsSync(dist)) {
