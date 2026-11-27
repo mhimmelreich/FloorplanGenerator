@@ -77,6 +77,7 @@ export class Editor {
     from?: Furniture;
     wallEnd?: Point;
     bannerBox?: { x: number; y: number; w: number; h: number };
+    edge?: ReturnType<Editor["grabEdge"]>;
     /** Ausgangslage aller gemeinsam gezogenen Möbel */
     group?: { index: number; x: number; y: number; w?: number; h?: number; rotation?: number }[];
     /** Rand einer Tür oder eines Fensters, der gezogen wird (ändert die Breite) */
@@ -566,7 +567,7 @@ export class Editor {
       this.ui.entrance.disabled = kind !== "door";
       this.ui.entrance.textContent =
         kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";
-      this.ui.remove.disabled = !kind || kind === "label";
+      this.ui.remove.disabled = !kind || kind === "label" || kind === "edge";
       this.ui.undo.disabled = !this.undoStack.length;
       this.ui.traceFix.hidden = this.tool !== "trace";
       this.ui.traceReset.hidden = this.tool !== "trace";
@@ -622,6 +623,8 @@ export class Editor {
                 ? ["Mauer", "Ziehen verschiebt die Mauer, die Dicke steht oben unter Werkzeug. Entf löscht sie."]
                 : kind === "label"
                   ? ["Raumname", "Ziehen verschiebt den Raumnamen, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld."]
+                  : kind === "edge"
+                    ? ["Wand", "Quer zur Wand ziehen verschiebt sie, die angrenzenden Räume wachsen oder schrumpfen mit. Sie rastet in die Flucht anderer Wände ein, so verschwindet ein Versatz. Alt hält das Einrasten an. Türen und Fenster der Wand wandern mit."]
                   : kind === "text"
                     ? ["Text", "Ziehen verschiebt den Text. Inhalt, Größe und Farbe stehen in den Feldern. Entf löscht ihn."]
                   : kind === "door"
@@ -875,7 +878,61 @@ export class Editor {
     for (const [i, w] of plan.walls.entries()) {
       if (distToSegment(p, w.a, w.b) <= w.thickness / 2 + 4) return { kind: "wall", index: i };
     }
+    // Raumwände: nächste Raumkante, wenn der Klick auf der Wand und nicht in einem Raum liegt
+    if (!plan.rooms.some((r) => r.type !== "balcony" && r.polygon.length >= 3 && inPolygon(p, r.polygon))) {
+      let edge: { index: number; dist: number } | undefined;
+      for (const [ri, r] of plan.rooms.entries()) {
+        if (r.polygon.length < 3) continue;
+        const reach = r.type === "balcony" ? 8 : 32;
+        r.polygon.forEach((a, i) => {
+          const dist = distToSegment(p, a, r.polygon[(i + 1) % r.polygon.length]);
+          if (dist <= reach && (!edge || dist < edge.dist)) edge = { index: ri * 1000 + i, dist };
+        });
+      }
+      if (edge) return { kind: "edge", index: (edge as { index: number }).index };
+    }
     return best ? { kind: "door", index: best.index } : undefined;
+  }
+
+  /** Bereitet das Verschieben einer Raumwand vor: alle Kanten derselben Wand, ihre Öffnungen und Fluchten */
+  private grabEdge(index: number) {
+    const plan = this.plan!;
+    const poly = plan.rooms[Math.floor(index / 1000)].polygon;
+    const a = poly[index % 1000];
+    const b = poly[(index % 1000 + 1) % poly.length];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const nrm = { x: -d.y, y: d.x };
+    const off = (q: Point) => (q.x - a.x) * nrm.x + (q.y - a.y) * nrm.y;
+    const along = (q: Point) => (q.x - a.x) * d.x + (q.y - a.y) * d.y;
+    const points = new Map<Point, { x: number; y: number }>();
+    const lines: number[] = [];
+    for (const r of plan.rooms) {
+      r.polygon.forEach((q, i) => {
+        const e = r.polygon[(i + 1) % r.polygon.length];
+        const l = Math.hypot(e.x - q.x, e.y - q.y);
+        if (l < 1 || Math.abs((e.x - q.x) * d.y - (e.y - q.y) * d.x) / l > 0.03) return;
+        const lo = Math.min(along(q), along(e));
+        const hi = Math.max(along(q), along(e));
+        const overlap = Math.min(hi, len) - Math.max(lo, 0);
+        // Dieselbe Wand: die Kante selbst und die gegenüberliegende Seite im Nachbarraum
+        if (Math.abs(off(q)) <= 65 && overlap > 10) {
+          points.set(q, { ...q });
+          points.set(e, { ...e });
+        } else lines.push(off(q));
+      });
+    }
+    const openings = [...plan.doors, ...plan.windows, ...plan.passages]
+      .filter((o) => {
+        // Nur Öffnungen, die in dieser Wand liegen, also parallel zu ihr verlaufen
+        const l = Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y) || 1;
+        const parallel = Math.abs((o.b.x - o.a.x) * d.y - (o.b.y - o.a.y) * d.x) / l < 0.2;
+        return parallel && distToSegment({ x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 }, a, b) <= 45;
+      })
+      .map((o) => ({ o, a: { ...o.a }, b: { ...o.b } }));
+    // Fluchten, auf die die Wand einrastet: gleiche Linie und eine Wandstärke daneben
+    const own = [...points.keys()].map(off);
+    return { nrm, points, openings, lines, own };
   }
 
   /** Fast waagerechte oder senkrechte Linien exakt ausrichten */
@@ -1010,6 +1067,8 @@ export class Editor {
             probe: wallProbe(this.plan!),
           },
         };
+      } else if (sel?.kind === "edge") {
+        this.drag = { start: p, origin: { ...p }, moved: false, edge: this.grabEdge(sel.index) };
       } else if (sel?.kind === "wall") {
         const w = this.plan!.walls[sel.index];
         this.drag = { start: p, origin: { ...w.a }, moved: false, wallEnd: { ...w.b } };
@@ -1062,6 +1121,33 @@ export class Editor {
         this.remember();
         this.drag.moved = true;
         this.drag.edges = snapEdges(this.plan!);
+      }
+      if (this.selected.kind === "edge" && this.drag.edge) {
+        const g = this.drag.edge;
+        let delta = Math.round(dx * g.nrm.x + dy * g.nrm.y);
+        if (!event.altKey) {
+          // In die Flucht anderer paralleler Wände einrasten
+          let reach = 9;
+          for (const base of g.own) {
+            for (const line of g.lines) {
+              const miss = line - (base + delta);
+              if (Math.abs(miss) < reach) {
+                reach = Math.abs(miss);
+                delta += miss;
+              }
+            }
+          }
+        }
+        for (const [q, from] of g.points) {
+          q.x = from.x + g.nrm.x * delta;
+          q.y = from.y + g.nrm.y * delta;
+        }
+        for (const { o, a, b } of g.openings) {
+          o.a = { x: a.x + g.nrm.x * delta, y: a.y + g.nrm.y * delta };
+          o.b = { x: b.x + g.nrm.x * delta, y: b.y + g.nrm.y * delta };
+        }
+        this.render();
+        return;
       }
       if (this.selected.kind === "text") {
         const t = this.plan!.texts![this.selected.index];
@@ -1394,7 +1480,7 @@ export class Editor {
 
   private remove() {
     const sel = this.selected;
-    if (!sel || !this.plan || sel.kind === "label") return;
+    if (!sel || !this.plan || sel.kind === "label" || sel.kind === "edge") return;
     this.remember();
     if (sel.kind === "text") this.plan.texts?.splice(sel.index, 1);
     else if (sel.kind === "banner") delete this.plan.banner;

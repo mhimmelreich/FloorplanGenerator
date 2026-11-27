@@ -85,7 +85,7 @@ export function groupFrame(items: Box[], rotation: number): Box {
 }
 
 export interface Selection {
-  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text";
+  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text" | "edge";
   index: number;
 }
 
@@ -807,6 +807,17 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   // Hervorhebungen des Editors
   const mark = `fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.22)}" stroke-dasharray="${n(u * 0.7)} ${n(u * 0.5)}"`;
   const sel = options.selected;
+  if (sel?.kind === "edge") {
+    // Wand eines Raums: Index = Raum * 1000 + Kante
+    const poly = plan.rooms[Math.floor(sel.index / 1000)]?.polygon;
+    const a = poly?.[sel.index % 1000];
+    const b = poly?.[(sel.index % 1000 + 1) % (poly?.length || 1)];
+    if (a && b) {
+      out.push(
+        `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke="#2f7fd1" stroke-opacity="0.75" stroke-width="${n(u * 0.5)}" stroke-linecap="round"/>`,
+      );
+    }
+  }
   const many = (options.selectedGroup ?? []).filter((i) => plan.furniture[i]);
   if (many.length > 1) {
     for (const i of many) {
