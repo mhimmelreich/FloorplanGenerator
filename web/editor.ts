@@ -45,15 +45,14 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   shaft: ["Schacht/Kamin", 40, 40],
 };
 
-type Tool = "select" | "wall-add" | "wall-pick" | "wall-remove" | "trace";
-type Orient = "auto" | "h" | "v" | "ref" | "free";
+type Tool = "select" | "wall-add" | "wall-remove" | "trace";
 type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
-  "wall-add": "Ziehe eine Linie, wo die neue Mauer stehen soll. Die Länge bestimmst du, Dicke und Ausrichtung kommen aus der Leiste. Enden nahe einer Wand schließen von selbst an.",
-  "wall-pick": "Klicke auf eine vorhandene Wand, um ihre Dicke und Richtung als Referenz zu übernehmen.",
+    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+  "wall-add":
+    "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
   trace:
     "Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, ab dem dritten wird entzerrt. Beliebig viele Punkte sind möglich, ab dem fünften wird über alle ausgeglichen. Punkte lassen sich nachziehen, ein Rechtsklick entfernt einen Punkt.",
@@ -72,10 +71,16 @@ export class Editor {
     handle?: Handle;
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
+    wallEnd?: Point;
     edges?: { a: Point; b: Point }[];
   };
   private guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
-  private orient: Orient = "auto";
+  private tipFrame = 0;
+  /** Ganze Seite in Plankoordinaten und der gerade gezeigte Ausschnitt (k = Vergrößerung) */
+  private base = { x: 0, y: 0, w: 1500, h: 1060 };
+  private zoom = { k: 1, x: 0, y: 0 };
+  private pan?: { cx: number; cy: number; x: number; y: number };
+  private guideMoved = false;
   /** Richtung der Referenzwand in Grad, sobald eine übernommen wurde */
   private refAngle?: number;
   private frame = 0;
@@ -106,7 +111,10 @@ export class Editor {
       tracePins: HTMLElement;
       wallOptions: HTMLElement;
       wallThickness: HTMLInputElement;
-      wallOrient: HTMLButtonElement[];
+      wallPresets: HTMLButtonElement[];
+      wallStraight: HTMLInputElement;
+      wallTip: HTMLElement;
+      zoomReset: HTMLButtonElement;
       furnOptions: HTMLElement;
       furnW: HTMLInputElement;
       furnH: HTMLInputElement;
@@ -130,12 +138,35 @@ export class Editor {
     ui.entrance.addEventListener("click", () => this.setEntrance());
     ui.remove.addEventListener("click", () => this.remove());
     ui.undo.addEventListener("click", () => this.undo());
-    for (const button of ui.wallOrient) {
+    for (const button of ui.wallPresets) {
       button.addEventListener("click", () => {
-        this.orient = button.dataset.orient as Orient;
+        ui.wallThickness.value = button.dataset.t!;
+        ui.wallThickness.dispatchEvent(new Event("change"));
         this.render();
       });
     }
+    container.addEventListener(
+      "wheel",
+      (event) => {
+        const p = this.plan && this.point(event);
+        if (!p) return;
+        event.preventDefault();
+        // Um die Mausposition zoomen: der Punkt unter dem Zeiger bleibt stehen
+        const k = Math.min(12, Math.max(1, this.zoom.k * Math.exp(-event.deltaY * 0.0015)));
+        const ratio = this.zoom.k / k;
+        const vx = this.base.x + this.zoom.x;
+        const vy = this.base.y + this.zoom.y;
+        this.zoom = { k, x: p.x - (p.x - vx) * ratio - this.base.x, y: p.y - (p.y - vy) * ratio - this.base.y };
+        this.applyZoom();
+        if (this.selected?.kind === "furniture") this.render();
+      },
+      { passive: false },
+    );
+    ui.zoomReset.addEventListener("click", () => {
+      this.zoom = { k: 1, x: 0, y: 0 };
+      this.applyZoom();
+    });
+    container.addEventListener("pointerleave", () => (ui.wallTip.hidden = true));
     ui.wallThickness.addEventListener("change", () => {
       const wall = this.selected?.kind === "wall" ? this.plan?.walls[this.selected.index] : undefined;
       const value = this.thickness();
@@ -188,6 +219,7 @@ export class Editor {
     this.plan = plan;
     this.selected = undefined;
     this.undoStack = [];
+    this.zoom = { k: 1, x: 0, y: 0 };
     this.setTool("select");
   }
 
@@ -289,7 +321,10 @@ export class Editor {
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
       if (!this.plan) return;
-      this.container.innerHTML = renderSvg(this.plan, { selected: this.selected, guide: this.guide });
+      this.container.innerHTML = renderSvg(this.plan, { selected: this.selected, guide: this.guide, zoom: this.zoom.k });
+      const full = this.container.querySelector("svg")!.viewBox.baseVal;
+      this.base = { x: full.x, y: full.y, w: full.width, h: full.height };
+      this.applyZoom();
       const kind = this.selected?.kind;
       this.ui.rotate.disabled = kind !== "furniture";
       this.ui.hinge.disabled = kind !== "door";
@@ -299,17 +334,13 @@ export class Editor {
         kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";
       this.ui.remove.disabled = !kind || kind === "label";
       this.ui.undo.disabled = !this.undoStack.length;
-      const wallTool = this.tool === "wall-add" || this.tool === "wall-pick";
-      this.ui.wallOptions.hidden = !wallTool && kind !== "wall";
-      for (const button of this.ui.wallOrient) {
-        button.classList.toggle("active", button.dataset.orient === this.orient);
-        button.disabled = !wallTool || (button.dataset.orient === "ref" && this.refAngle === undefined);
-        if (button.dataset.orient === "ref") {
-          button.textContent = this.refAngle === undefined ? "Wie Referenz" : `Wie Referenz (${Math.round(this.refAngle)}°)`;
-        }
-      }
+      this.ui.wallOptions.hidden = this.tool !== "wall-add" && kind !== "wall";
+      if (this.tool !== "wall-add") this.ui.wallTip.hidden = true;
       if (kind === "wall" && document.activeElement !== this.ui.wallThickness) {
         this.ui.wallThickness.value = String(this.plan.walls[this.selected!.index].thickness);
+      }
+      for (const button of this.ui.wallPresets) {
+        button.classList.toggle("active", Number(button.dataset.t) === Number(this.ui.wallThickness.value));
       }
       const f = kind === "furniture" ? this.plan.furniture[this.selected!.index] : undefined;
       this.ui.furnOptions.hidden = !f;
@@ -348,7 +379,21 @@ export class Editor {
 
   /** 1 % der Seitenbreite in Plankoordinaten, wie im Renderer */
   private unit(): number {
-    return (this.container.querySelector("svg")?.viewBox.baseVal.width ?? 1500) / 100;
+    return this.base.w / 100;
+  }
+
+  /** Zeigt den gewählten Ausschnitt, begrenzt auf die Seite. */
+  private applyZoom() {
+    const svg = this.container.querySelector("svg");
+    if (!svg) return;
+    const w = this.base.w / this.zoom.k;
+    const h = this.base.h / this.zoom.k;
+    this.zoom.x = Math.min(this.base.w - w, Math.max(0, this.zoom.x));
+    this.zoom.y = Math.min(this.base.h - h, Math.max(0, this.zoom.y));
+    svg.setAttribute("viewBox", `${this.base.x + this.zoom.x} ${this.base.y + this.zoom.y} ${w} ${h}`);
+    this.ui.zoomReset.hidden = this.zoom.k <= 1.001;
+    this.ui.zoomReset.textContent = `${Math.round(this.zoom.k * 100)} % · Ganze Seite`;
+    this.placeTrace();
   }
 
   private thickness(): number {
@@ -360,25 +405,62 @@ export class Editor {
   private handleAt(p: Point): Handle | undefined {
     if (this.selected?.kind !== "furniture" || !this.plan) return undefined;
     const f = this.plan.furniture[this.selected.index];
-    const u = this.unit();
+    const u = this.unit() / this.zoom.k;
     const hs = furnitureHandles(f, u);
     // Drehgriff zuerst, dann Ecken vor Kanten
     const order = [...hs].sort((a, b) => Number(b.kind === "rotate") - Number(a.kind === "rotate") || Math.abs(b.sx * b.sy) - Math.abs(a.sx * a.sy));
     return order.find((h) => Math.hypot(p.x - h.x, p.y - h.y) <= u * 0.9);
   }
 
-  /** Richtet den Endpunkt einer neuen Mauer nach der gewählten Ausrichtung aus. */
+  /**
+   * Richtet den Endpunkt einer neuen Mauer aus: Er rastet auf die nächstliegende Richtung ein,
+   * also waagerecht, senkrecht oder parallel bzw. quer zur zuletzt angeklickten Wand.
+   */
   private constrain(a: Point, p: Point, free: boolean): Point {
-    if (free || this.orient === "free") return p;
-    if (this.orient === "h") return { x: p.x, y: a.y };
-    if (this.orient === "v") return { x: a.x, y: p.y };
-    if (this.orient === "ref" && this.refAngle !== undefined) {
-      const rad = (this.refAngle * Math.PI) / 180;
+    if (free || !this.ui.wallStraight.checked) return p;
+    const angles = [0, 90];
+    if (this.refAngle !== undefined && this.refAngle % 90 !== 0) angles.push(this.refAngle, this.refAngle + 90);
+    let best = p;
+    let bestDist = Infinity;
+    for (const deg of angles) {
+      const rad = (deg * Math.PI) / 180;
       const d = { x: Math.cos(rad), y: Math.sin(rad) };
       const t = (p.x - a.x) * d.x + (p.y - a.y) * d.y;
-      return { x: a.x + d.x * t, y: a.y + d.y * t };
+      const q = { x: a.x + d.x * t, y: a.y + d.y * t };
+      const dist = Math.hypot(q.x - p.x, q.y - p.y);
+      if (dist < bestDist) {
+        best = q;
+        bestDist = dist;
+      }
     }
-    return this.snap(a, p);
+    return best;
+  }
+
+  /** Übernimmt Dicke und Richtung der Wand an der Stelle `p` als Vorgabe für neue Mauern. */
+  private adoptWall(p: Point) {
+    const found = wallProbe(this.plan!).measure(p);
+    if (!found) return;
+    const thickness = Math.min(80, Math.max(4, found.thickness));
+    this.ui.wallThickness.value = String(thickness);
+    this.refAngle = found.angle;
+    this.ui.hint.textContent = `Dicke ${String(thickness).replace(".", ",")} cm übernommen. Ziehe jetzt die neue Mauer.`;
+  }
+
+  /** Zeigt im Mauerwerkzeug an, wie dick die Wand unter dem Zeiger ist. */
+  private showWallTip(event: PointerEvent, p: Point) {
+    cancelAnimationFrame(this.tipFrame);
+    this.tipFrame = requestAnimationFrame(() => {
+      if (this.tool !== "wall-add") return;
+      const tip = this.ui.wallTip;
+      const found = this.plan && this.tool === "wall-add" && !this.guideMoved ? wallProbe(this.plan).measure(p) : undefined;
+      tip.hidden = !found;
+      this.container.style.cursor = found ? "copy" : "crosshair";
+      if (!found) return;
+      const box = this.container.getBoundingClientRect();
+      tip.style.left = `${event.clientX - box.left}px`;
+      tip.style.top = `${event.clientY - box.top}px`;
+      tip.textContent = `${String(found.thickness).replace(".", ",")} cm · Klick übernimmt die Dicke`;
+    });
   }
 
   /** Schiebt ein Möbel bündig an nahe Wandflächen, in bis zu zwei Richtungen. */
@@ -431,8 +513,7 @@ export class Editor {
       const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
       if (Math.abs(lx) <= f.w / 2 + 3 && Math.abs(ly) <= f.h / 2 + 3) return { kind: "furniture", index: i };
     }
-    const viewWidth = this.container.querySelector("svg")?.viewBox.baseVal.width ?? 1500;
-    const fs = (viewWidth / 100) * 1.75;
+    const fs = this.unit() * 1.75;
     const rooms = plan.rooms.filter((r) => r.polygon.length >= 3);
     for (const [i, r] of rooms.entries()) {
       const c = inPolygon(r.label, r.polygon) ? r.label : centroid(r.polygon);
@@ -472,8 +553,13 @@ export class Editor {
 
   private down(event: PointerEvent) {
     const p = this.plan && this.point(event);
-    if (!p || event.button !== 0) return;
+    if (!p || event.button > 1) return;
     this.container.setPointerCapture(event.pointerId);
+    if (event.button === 1) {
+      event.preventDefault();
+      this.pan = { cx: event.clientX, cy: event.clientY, x: this.zoom.x, y: this.zoom.y };
+      return;
+    }
     if (this.tool === "trace") {
       const inverse = this.trace && invert(this.trace);
       if (!this.trace || !inverse) return;
@@ -486,19 +572,6 @@ export class Editor {
       }
       this.pinDrag = { index, base: this.trace };
       this.placeTrace();
-      return;
-    }
-    if (this.tool === "wall-pick") {
-      const found = wallProbe(this.plan!).measure(p);
-      if (!found) {
-        this.ui.hint.textContent = "Dort ist keine Wand. Klicke direkt auf eine Wand.";
-        return;
-      }
-      this.ui.wallThickness.value = String(Math.min(80, Math.max(4, found.thickness)));
-      this.refAngle = found.angle;
-      this.orient = found.angle === 0 ? "h" : found.angle === 90 ? "v" : "ref";
-      this.setTool("wall-add");
-      this.ui.hint.textContent = `Referenz übernommen: ${String(found.thickness).replace(".", ",")} cm dick. Ziehe jetzt die neue Mauer.`;
       return;
     }
     if (this.tool === "select") {
@@ -515,8 +588,13 @@ export class Editor {
         this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, from: { ...f } };
       } else if (sel?.kind === "label") {
         this.drag = { start: p, origin: { ...this.labelRoom(sel.index).label }, moved: false };
+      } else if (sel?.kind === "wall") {
+        const w = this.plan!.walls[sel.index];
+        this.drag = { start: p, origin: { ...w.a }, moved: false, wallEnd: { ...w.b } };
       } else {
         this.drag = undefined;
+        // Auf freier Fläche verschiebt Ziehen den vergrößerten Ausschnitt
+        if (!sel && this.zoom.k > 1) this.pan = { cx: event.clientX, cy: event.clientY, x: this.zoom.x, y: this.zoom.y };
       }
     } else {
       const remove = this.tool === "wall-remove";
@@ -530,6 +608,13 @@ export class Editor {
   }
 
   private move(event: PointerEvent) {
+    if (this.pan) {
+      const scale = this.base.w / this.zoom.k / (this.container.clientWidth || 1);
+      this.zoom.x = this.pan.x - (event.clientX - this.pan.cx) * scale;
+      this.zoom.y = this.pan.y - (event.clientY - this.pan.cy) * scale;
+      this.applyZoom();
+      return;
+    }
     const p = this.plan && this.point(event);
     if (!p) return;
     if (this.pinDrag) {
@@ -542,7 +627,9 @@ export class Editor {
       this.placeTrace();
       return;
     }
+    if (this.tool === "wall-add") this.showWallTip(event, p);
     if (this.guide) {
+      if (Math.hypot(p.x - this.guide.a.x, p.y - this.guide.a.y) > 15) this.guideMoved = true;
       this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.shiftKey);
       this.render();
     } else if (this.drag && this.selected) {
@@ -555,7 +642,11 @@ export class Editor {
         this.drag.edges = snapEdges(this.plan!);
       }
       const snapping = this.ui.snap.checked && !event.altKey;
-      if (this.selected.kind === "label") {
+      if (this.selected.kind === "wall" && this.drag.wallEnd) {
+        const w = this.plan!.walls[this.selected.index];
+        w.a = { x: this.drag.origin.x + dx, y: this.drag.origin.y + dy };
+        w.b = { x: this.drag.wallEnd.x + dx, y: this.drag.wallEnd.y + dy };
+      } else if (this.selected.kind === "label") {
         const label = this.labelRoom(this.selected.index).label;
         label.x = Math.round(this.drag.origin.x + dx);
         label.y = Math.round(this.drag.origin.y + dy);
@@ -597,9 +688,13 @@ export class Editor {
 
   private up() {
     this.pinDrag = undefined;
+    this.pan = undefined;
     this.drag = undefined;
     const guide = this.guide;
     this.guide = undefined;
+    // Ein Klick ohne Ziehen auf eine Wand übernimmt deren Dicke
+    if (guide && !guide.remove && !this.guideMoved && this.plan) this.adoptWall(guide.a);
+    this.guideMoved = false;
     if (guide && this.plan && Math.hypot(guide.b.x - guide.a.x, guide.b.y - guide.a.y) > 15) {
       if (guide.remove) {
         if (liesOnWall(this.plan, guide.a, guide.b)) {

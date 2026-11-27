@@ -14,6 +14,8 @@ export interface RenderOptions {
   selected?: Selection;
   /** Hilfslinie des Editors beim Ziehen einer Mauer. */
   guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
+  /** Vergrößerung im Editor: Griffe bleiben auf dem Bildschirm gleich groß. */
+  zoom?: number;
 }
 
 /** Griffe eines ausgewählten Möbels: acht zum Skalieren, einer zum Drehen. `u` ist 1 % der Seitenbreite. */
@@ -523,18 +525,19 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   const sel = options.selected;
   if (sel?.kind === "furniture" && plan.furniture[sel.index]) {
     const f = plan.furniture[sel.index];
-    const hs = furnitureHandles(f, u);
+    const hu = u / (options.zoom ?? 1);
+    const hs = furnitureHandles(f, hu);
     const rot = hs[hs.length - 1];
     const top = hs.find((h) => h.kind === "scale" && h.sx === 0 && h.sy === -1)!;
     out.push(
-      `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
-      `<line x1="${n(top.x)}" y1="${n(top.y)}" x2="${n(rot.x)}" y2="${n(rot.y)}" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
+      `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" fill="none" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
+      `<line x1="${n(top.x)}" y1="${n(top.y)}" x2="${n(rot.x)}" y2="${n(rot.y)}" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
     );
     for (const h of hs) {
       out.push(
         h.kind === "rotate"
-          ? `<circle cx="${n(h.x)}" cy="${n(h.y)}" r="${n(u * 0.55)}" fill="#2f7fd1" stroke="#fff" stroke-width="${n(u * 0.14)}"/>`
-          : `<rect x="${n(-u * 0.4)}" y="${n(-u * 0.4)}" width="${n(u * 0.8)}" height="${n(u * 0.8)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(f.rotation)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
+          ? `<circle cx="${n(h.x)}" cy="${n(h.y)}" r="${n(hu * 0.55)}" fill="#2f7fd1" stroke="#fff" stroke-width="${n(hu * 0.14)}"/>`
+          : `<rect x="${n(-hu * 0.4)}" y="${n(-hu * 0.4)}" width="${n(hu * 0.8)}" height="${n(hu * 0.8)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(f.rotation)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
       );
     }
   } else if (sel?.kind === "wall" && plan.walls[sel.index]) {

@@ -73,16 +73,13 @@
           <label class="field">Dicke
             <input id="wall-thickness" type="number" min="4" max="80" step="0.5" value="11.5" /> cm
           </label>
-          <button class="secondary rtool" type="button" data-tool="wall-pick" title="Dicke und Richtung einer vorhandenen Wand übernehmen">Von Wand übernehmen</button>
-          <span class="sep"></span>
-          <span class="seglabel">Ausrichtung</span>
-          <div id="wall-orient" class="seg">
-            <button type="button" data-orient="auto" title="Rastet waagerecht oder senkrecht ein, wenn die Linie fast gerade ist">Automatisch</button>
-            <button type="button" data-orient="h">Horizontal</button>
-            <button type="button" data-orient="v">Vertikal</button>
-            <button type="button" data-orient="ref" title="Richtung der Referenzwand">Wie Referenz</button>
-            <button type="button" data-orient="free">Frei</button>
+          <div id="wall-presets" class="seg">
+            <button type="button" data-t="11.5">11,5</button>
+            <button type="button" data-t="17.5">17,5</button>
+            <button type="button" data-t="24">24</button>
+            <button type="button" data-t="30">30</button>
           </div>
+          <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten</label>
         </div>
         <div id="furnoptions" class="toolbar sub" hidden>
           <label class="field">Breite <input id="f-w" type="number" min="5" max="1000" step="1" /> cm</label>
@@ -108,6 +105,8 @@
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
           <div id="tracepins"></div>
+          <div id="walltip" class="walltip" hidden></div>
+          <button id="zoom-reset" class="zoomreset" type="button" hidden></button>
         </div>
       </section>
     </main>
