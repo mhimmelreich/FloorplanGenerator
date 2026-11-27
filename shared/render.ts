@@ -16,6 +16,8 @@ export interface RenderOptions {
   guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
   /** Mehrere gemeinsam ausgewählte Möbel (Indizes). Ab zwei werden nur Rahmen gezeigt, keine Griffe. */
   selectedGroup?: number[];
+  /** Rahmen der Mehrfachauswahl, an dem die Griffe sitzen */
+  groupFrame?: Box;
   /** Bemaßung einblenden: Maßketten oben und links, Fläche unter dem Raumnamen. */
   dimensions?: boolean;
   /** Vergrößerung im Editor: Griffe bleiben auf dem Bildschirm gleich groß. */
@@ -24,7 +26,7 @@ export interface RenderOptions {
 
 /** Griffe eines ausgewählten Möbels: acht zum Skalieren, einer zum Drehen. `u` ist 1 % der Seitenbreite. */
 export interface Handle {
-  kind: "scale" | "rotate";
+  kind: "scale" | "rotate" | "entry";
   sx: number;
   sy: number;
   x: number;
@@ -32,7 +34,7 @@ export interface Handle {
 }
 
 export function furnitureHandles(
-  f: { x: number; y: number; w: number; h: number; rotation: number },
+  f: { x: number; y: number; w: number; h: number; rotation: number; type?: string; entry?: number },
   u: number,
 ): Handle[] {
   const rad = (f.rotation * Math.PI) / 180;
@@ -45,8 +47,37 @@ export function furnitureHandles(
       if (sx || sy) list.push({ kind: "scale", sx, sy, ...at((sx * f.w) / 2, (sy * f.h) / 2) });
     }
   }
+  if (f.type?.startsWith("stairs_winder")) {
+    // Griff auf der Vorderkante der Antrittsstufe
+    const side = f.type === "stairs_winder_left" ? -1 : 1;
+    const base = Math.max(-f.h / 2 + 40, f.h / 2 - f.w);
+    list.push({ kind: "entry", sx: side, sy: 0, ...at(side * (f.w / 2 + Math.max(0, f.entry ?? 0)), (base + f.h / 2) / 2 + Math.min(f.w, f.h / 2 - base) * 0.28) });
+  }
   list.push({ kind: "rotate", sx: 0, sy: -1, ...at(0, -f.h / 2 - u * 2.2) });
   return list;
+}
+
+type Box = { x: number; y: number; w: number; h: number; rotation: number };
+
+/** Gemeinsamer Rahmen mehrerer Möbel, ausgerichtet am Winkel `rotation` */
+export function groupFrame(items: Box[], rotation: number): Box {
+  const rad = (rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const f of items) {
+    const r = (f.rotation * Math.PI) / 180;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const px = f.x + (sx * f.w * Math.cos(r)) / 2 - (sy * f.h * Math.sin(r)) / 2;
+      const py = f.y + (sx * f.w * Math.sin(r)) / 2 + (sy * f.h * Math.cos(r)) / 2;
+      const lx = px * cos + py * sin;
+      const ly = -px * sin + py * cos;
+      x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); y0 = Math.min(y0, ly); y1 = Math.max(y1, ly);
+    }
+  }
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  return { x: cx * cos - cy * sin, y: cx * sin + cy * cos, w: x1 - x0, h: y1 - y0, rotation };
 }
 
 export interface Selection {
@@ -692,8 +723,11 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
         `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" fill="#2f7fd1" fill-opacity="0.1" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
       );
     }
-  } else if (sel?.kind === "furniture" && plan.furniture[sel.index]) {
-    const f = plan.furniture[sel.index];
+  }
+  const framed: Box | undefined =
+    many.length > 1 ? options.groupFrame : sel?.kind === "furniture" ? plan.furniture[sel.index] : undefined;
+  if (framed) {
+    const f = framed;
     const hu = u / (options.zoom ?? 1);
     const hs = furnitureHandles(f, hu);
     const rot = hs[hs.length - 1];
@@ -706,9 +740,13 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       out.push(
         h.kind === "rotate"
           ? `<circle cx="${n(h.x)}" cy="${n(h.y)}" r="${n(hu * 0.55)}" fill="#2f7fd1" stroke="#fff" stroke-width="${n(hu * 0.14)}"/>`
-          : `<rect x="${n(-hu * 0.4)}" y="${n(-hu * 0.4)}" width="${n(hu * 0.8)}" height="${n(hu * 0.8)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(f.rotation)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
+          : h.kind === "entry"
+            ? `<rect x="${n(-hu * 0.42)}" y="${n(-hu * 0.42)}" width="${n(hu * 0.84)}" height="${n(hu * 0.84)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(f.rotation + 45)})" fill="#e8912d" stroke="#fff" stroke-width="${n(hu * 0.14)}"/>`
+            : `<rect x="${n(-hu * 0.4)}" y="${n(-hu * 0.4)}" width="${n(hu * 0.8)}" height="${n(hu * 0.8)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(f.rotation)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
       );
     }
+  } else if (many.length > 1) {
+    // Rahmen fehlt: nichts weiter
   } else if (sel?.kind === "wall" && plan.walls[sel.index]) {
     const w = plan.walls[sel.index];
     out.push(

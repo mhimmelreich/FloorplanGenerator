@@ -5,6 +5,7 @@ import {
   inPolygon,
   centroid,
   furnitureHandles,
+  groupFrame,
   liesOnWall,
   renderSvg,
   snapEdges,
@@ -53,7 +54,7 @@ type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, drehen und gruppieren lassen. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, skalieren, drehen und gruppieren lassen. Bei gewendelten Treppen zieht der orange Griff den Antritt. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
@@ -76,7 +77,7 @@ export class Editor {
     from?: Furniture;
     wallEnd?: Point;
     /** Ausgangslage aller gemeinsam gezogenen Möbel */
-    group?: { index: number; x: number; y: number }[];
+    group?: { index: number; x: number; y: number; w?: number; h?: number; rotation?: number }[];
     /** Rand einer Tür oder eines Fensters, der gezogen wird (ändert die Breite) */
     openingEnd?: "a" | "b";
     /** Länge der gezogenen Tür und Abstand des Griffpunkts zur Türmitte */
@@ -87,6 +88,8 @@ export class Editor {
   private tipFrame = 0;
   /** Gemeinsam ausgewählte Möbel (Indizes), per Strg+Klick oder über eine Gruppe */
   private multi: number[] = [];
+  private multiKey = "";
+  private multiRot = 0;
   /** Ganze Seite in Plankoordinaten und der gerade gezeigte Ausschnitt (k = Vergrößerung) */
   private base = { x: 0, y: 0, w: 1500, h: 1060 };
   private zoom = { k: 1, x: 0, y: 0 };
@@ -420,6 +423,7 @@ export class Editor {
       this.container.innerHTML = renderSvg(this.plan, {
         selected: this.selected,
         selectedGroup: this.multi,
+        groupFrame: this.multiFrame(),
         dimensions: this.ui.dimensions.checked,
         guide: this.guide,
         zoom: this.zoom.k,
@@ -536,13 +540,24 @@ export class Editor {
   }
 
   /** Griff des ausgewählten Möbels unter dem Zeiger */
+  /** Rahmen der Mehrfachauswahl. Sein Winkel bleibt, solange dieselben Möbel gewählt sind. */
+  private multiFrame() {
+    if (!this.plan || this.multi.length < 2) return undefined;
+    const key = this.multi.join(",");
+    if (key !== this.multiKey) {
+      this.multiKey = key;
+      this.multiRot = 0;
+    }
+    return groupFrame(this.multi.map((i) => this.plan!.furniture[i]), this.multiRot);
+  }
+
   private handleAt(p: Point): Handle | undefined {
-    if (this.selected?.kind !== "furniture" || !this.plan || this.multi.length > 1) return undefined;
-    const f = this.plan.furniture[this.selected.index];
+    if (this.selected?.kind !== "furniture" || !this.plan) return undefined;
+    const f = this.multiFrame() ?? this.plan.furniture[this.selected.index];
     const u = this.unit() / this.zoom.k;
     const hs = furnitureHandles(f, u);
     // Drehgriff zuerst, dann Ecken vor Kanten
-    const order = [...hs].sort((a, b) => Number(b.kind === "rotate") - Number(a.kind === "rotate") || Math.abs(b.sx * b.sy) - Math.abs(a.sx * a.sy));
+    const order = [...hs].sort((a, b) => Number(b.kind !== "scale") - Number(a.kind !== "scale") || Math.abs(b.sx * b.sy) - Math.abs(a.sx * a.sy));
     return order.find((h) => Math.hypot(p.x - h.x, p.y - h.y) <= u * 0.9);
   }
 
@@ -715,8 +730,16 @@ export class Editor {
     if (this.tool === "select") {
       const handle = this.handleAt(p);
       if (handle) {
-        const f = this.plan!.furniture[this.selected!.index];
-        this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, handle, from: { ...f } };
+        const box = this.multiFrame();
+        const f = box ?? this.plan!.furniture[this.selected!.index];
+        this.drag = {
+          start: p,
+          origin: { x: f.x, y: f.y },
+          moved: false,
+          handle,
+          from: { ...(f as Furniture) },
+          group: box ? this.multi.map((i) => ({ index: i, ...this.plan!.furniture[i] })) : undefined,
+        };
         return;
       }
       const open = this.opening();
@@ -850,7 +873,51 @@ export class Editor {
         const f = this.plan!.furniture[this.selected.index];
         const from = this.drag.from!;
         const handle = this.drag.handle;
-        if (this.drag.group) {
+        if (this.drag.group && handle) {
+          const all = this.plan!.furniture;
+          const rad = (from.rotation * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          if (handle.kind === "rotate") {
+            // Alle Möbel drehen sich um die Mitte des Rahmens
+            const angle = (q: Point) => (Math.atan2(q.y - from.y, q.x - from.x) * 180) / Math.PI;
+            let deg = angle(p) - angle(this.drag.start);
+            deg = snapping ? Math.round(deg / 15) * 15 : Math.round(deg);
+            const c = Math.cos((deg * Math.PI) / 180);
+            const s = Math.sin((deg * Math.PI) / 180);
+            for (const g of this.drag.group) {
+              const ox = g.x - from.x;
+              const oy = g.y - from.y;
+              all[g.index].x = from.x + ox * c - oy * s;
+              all[g.index].y = from.y + ox * s + oy * c;
+              all[g.index].rotation = (((g.rotation! + deg) % 360) + 360) % 360;
+            }
+            this.multiRot = from.rotation + deg;
+          } else {
+            // Die gegenüberliegende Seite des Rahmens bleibt stehen. Ecken skalieren gleichmäßig.
+            const ax = from.x + ((-handle.sx * from.w) / 2) * cos - ((-handle.sy * from.h) / 2) * sin;
+            const ay = from.y + ((-handle.sx * from.w) / 2) * sin + ((-handle.sy * from.h) / 2) * cos;
+            const lx = (p.x - ax) * cos + (p.y - ay) * sin;
+            const ly = -(p.x - ax) * sin + (p.y - ay) * cos;
+            let kx = handle.sx ? Math.max(0.1, (handle.sx * lx) / from.w) : 1;
+            let ky = handle.sy ? Math.max(0.1, (handle.sy * ly) / from.h) : 1;
+            if (handle.sx && handle.sy) kx = ky = Math.max(kx, ky);
+            for (const g of this.drag.group) {
+              const f = all[g.index];
+              const gx = (g.x - ax) * cos + (g.y - ay) * sin;
+              const gy = -(g.x - ax) * sin + (g.y - ay) * cos;
+              f.x = ax + gx * kx * cos - gy * ky * sin;
+              f.y = ay + gx * kx * sin + gy * ky * cos;
+              // Liegt das Möbel quer zum Rahmen, tauschen Breite und Tiefe die Faktoren
+              const turn = ((((g.rotation! - from.rotation) % 180) + 180) % 180);
+              const across = Math.abs(turn - 90) < 1;
+              const along = turn < 1 || turn > 179;
+              const even = Math.sqrt(kx * ky);
+              f.w = Math.max(10, Math.round(g.w! * (along ? kx : across ? ky : even)));
+              f.h = Math.max(10, Math.round(g.h! * (along ? ky : across ? kx : even)));
+            }
+          }
+        } else if (this.drag.group) {
           for (const g of this.drag.group) {
             this.plan!.furniture[g.index].x = Math.round(g.x + dx);
             this.plan!.furniture[g.index].y = Math.round(g.y + dy);
@@ -859,6 +926,13 @@ export class Editor {
           f.x = Math.round(from.x + dx);
           f.y = Math.round(from.y + dy);
           if (snapping) this.snapToWalls(f, this.drag.edges!);
+        } else if (handle.kind === "entry") {
+          // Antritt der gewendelten Treppe: Abstand der Vorderkante vom Pfosten
+          const rad = (from.rotation * Math.PI) / 180;
+          const lx = (p.x - from.x) * Math.cos(rad) + (p.y - from.y) * Math.sin(rad);
+          const side = from.type === "stairs_winder_left" ? -1 : 1;
+          const raw = Math.max(0, Math.min(300, side * lx - from.w / 2));
+          f.entry = raw < 8 ? 0 : Math.round(raw);
         } else if (handle.kind === "rotate") {
           let deg = (Math.atan2(p.y - from.y, p.x - from.x) * 180) / Math.PI + 90;
           deg = snapping ? Math.round(deg / 15) * 15 : Math.round(deg);
@@ -1026,6 +1100,7 @@ export class Editor {
         o.y = Math.round(cy + dx);
         o.rotation = (o.rotation + 90) % 360;
       }
+      this.multiRot += 90;
       this.render();
       return;
     }
