@@ -31,6 +31,71 @@ const SOFT = `stroke="#cfccc6" stroke-width="0.8"`;
 
 type Draw = (w: number, h: number) => string;
 
+const STEP = `stroke="#8d8a86" stroke-width="1.6" fill="none"`;
+const STEP_CUT = `stroke="#8d8a86" stroke-width="1.6" fill="none" stroke-dasharray="9 6"`;
+const RAIL = `stroke="#6b6462" stroke-width="3.2" fill="none" stroke-linecap="square"`;
+
+/**
+ * Treppe in Draufsicht. Bei Drehung 0 führt sie nach oben (kleineres y), der Antritt liegt unten.
+ * Der Teil oberhalb der Schnittlinie ist gestrichelt, ein Pfeil zeigt die Laufrichtung aufwärts.
+ * `winder`: Der Antritt liegt seitlich rechts, die ersten Stufen sind um den Pfosten gewendelt.
+ */
+const stairs =
+  (winder: boolean, mirror = false): Draw =>
+  (w, h) => {
+    const l = -w / 2;
+    const r = w / 2;
+    const t = -h / 2;
+    const b = h / 2;
+    // Unterkante des geraden Laufs: bei der gewendelten Treppe beginnt er über dem Wendelquadrat
+    const base = winder ? Math.max(t + 40, b - w) : b;
+    const run = base - t;
+    const count = Math.max(3, Math.round(run / 27));
+    const tread = run / count;
+    const cut = Math.max(1, Math.round(count * 0.45));
+    const cutY = base - cut * tread;
+    let s = `<rect x="${n(l)}" y="${n(t)}" width="${n(w)}" height="${n(h)}" fill="#ebe7df" fill-opacity="0.55"/>`;
+    // Durchgezogener unterer Teil
+    s += `<path d="M${n(l)} ${n(cutY)}V${n(b)}H${n(r)}${winder ? "" : `V${n(cutY)}`}" ${STEP}/>`;
+    for (let i = winder ? 0 : 1; i <= cut; i++) {
+      const y = base - i * tread;
+      s += `<line x1="${n(l)}" y1="${n(y)}" x2="${n(r)}" y2="${n(y)}" ${STEP}/>`;
+    }
+    // Gestrichelter Teil oberhalb der Schnittlinie
+    s += `<path d="M${n(l)} ${n(cutY)}V${n(t)}H${n(r)}V${n(cutY)}" ${STEP_CUT}/>`;
+    for (let i = cut + 1; i < count; i++) {
+      const y = base - i * tread;
+      s += `<line x1="${n(l)}" y1="${n(y)}" x2="${n(r)}" y2="${n(y)}" ${STEP_CUT}/>`;
+    }
+    let walk: string;
+    if (winder) {
+      // Wendelstufen fächern vom Pfosten (rechts, Unterkante des geraden Laufs) zur Außenkante auf
+      const side = b - base;
+      const fans = 5;
+      for (let i = 1; i < fans; i++) {
+        const a = ((i * 90) / fans) * (Math.PI / 180); // 0 = senkrecht nach unten, 90 = nach links
+        const dx = -Math.sin(a);
+        const dy = Math.cos(a);
+        const k = Math.min(dx ? w / -dx : Infinity, dy ? side / dy : Infinity);
+        s += `<line x1="${n(r)}" y1="${n(base)}" x2="${n(r + dx * k)}" y2="${n(base + dy * k)}" ${STEP}/>`;
+      }
+      const rad = Math.min(w, side) / 2;
+      walk = `M${n(r)} ${n(base + rad)}A${n(rad)} ${n(rad)} 0 0 1 ${n(r - rad)} ${n(base)}`;
+      s += `<path d="${walk}L${n(r - rad)} ${n(cutY)}" ${STEP}/>`;
+      s += `<path d="M${n(r - rad)} ${n(cutY)}V${n(t + tread * 0.9)}" ${STEP_CUT}/>`;
+      const ax = r - rad;
+      s += `<path d="M${n(ax - 7)} ${n(t + tread * 0.9 + 9)}L${n(ax)} ${n(t + tread * 0.9)}L${n(ax + 7)} ${n(t + tread * 0.9 + 9)}" ${STEP}/>`;
+      s += `<path d="M${n(r)} ${n(cutY)}V${n(base)}" ${RAIL}/>`;
+      s += `<circle cx="${n(r)}" cy="${n(base)}" r="4.5" fill="#f4f2ee" stroke="#6b6462" stroke-width="2"/>`;
+    } else {
+      s += `<path d="M0 ${n(b - tread * 0.4)}V${n(cutY)}" ${STEP}/>`;
+      s += `<path d="M0 ${n(cutY)}V${n(t + tread * 0.9)}" ${STEP_CUT}/>`;
+      s += `<path d="M-7 ${n(t + tread * 0.9 + 9)}L0 ${n(t + tread * 0.9)}L7 ${n(t + tread * 0.9 + 9)}" ${STEP}/>`;
+      s += `<circle cx="0" cy="${n(b - tread * 0.4)}" r="3" fill="#8d8a86"/>`;
+    }
+    return mirror ? `<g transform="scale(-1 1)">${s}</g>` : s;
+  };
+
 const bed =
   (pillows: number, water = false): Draw =>
   (w, h) => {
@@ -248,6 +313,9 @@ const DRAW: Record<Furniture["type"], Draw> = {
     }
     return s;
   },
+  stairs_straight: stairs(false),
+  stairs_winder_right: stairs(true),
+  stairs_winder_left: stairs(true, true),
   shaft: (w, h) => {
     const q = Math.min(w, h) * 0.42;
     return (
@@ -258,7 +326,7 @@ const DRAW: Record<Furniture["type"], Draw> = {
 };
 
 /** Symbole, die flach am Boden liegen bzw. zur Wand gehören und keinen Schatten werfen. */
-const FLAT = new Set<Furniture["type"]>(["shaft"]);
+const FLAT = new Set<Furniture["type"]>(["shaft", "stairs_straight", "stairs_winder_left", "stairs_winder_right"]);
 
 export function drawFurniture(f: Furniture): string {
   const body = DRAW[f.type](f.w, f.h);

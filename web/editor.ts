@@ -43,6 +43,9 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   balcony_chair: ["Balkonstuhl", 50, 50],
   flower_box: ["Blumenkasten", 60, 16],
   shaft: ["Schacht/Kamin", 40, 40],
+  stairs_straight: ["Treppe gerade", 100, 280],
+  stairs_winder_left: ["Treppe gewendelt, Antritt links", 100, 300],
+  stairs_winder_right: ["Treppe gewendelt, Antritt rechts", 100, 300],
 };
 
 type Tool = "select" | "wall-add" | "wall-remove" | "trace";

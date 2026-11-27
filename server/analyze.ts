@@ -47,8 +47,16 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 - "x" und "y" sind der Mittelpunkt, "w" und "h" Breite und Tiefe vor der Drehung, "rotation" dreht im Uhrzeigersinn um 0, 90, 180 oder 270 Grad.
 - Bei Drehung 0 zeigt die Wandseite nach oben (kleineres y): das Kopfteil des Betts, die Rückenlehne von Sofa, Sessel und Stuhl, der Spülkasten des WCs, die Wandseite des Waschbeckens. Steht ein Sofa an der unteren Wand, ist die Drehung also 180, steht ein Bett mit dem Kopfteil an der linken Wand, ist sie 270.
 - "sofa_corner" ist ein Ecksofa in L-Form: Bei Drehung 0 liegt der lange Schenkel oben und der kurze läuft an der rechten Seite nach unten, die Lehnen stehen oben und rechts. Steht es in der Raumecke unten rechts (Lehnen unten und rechts), ist die Drehung 90, unten links 180, oben links 270. "w" und "h" sind die beiden Außenlängen. "bed_water" ist ein Wasserbett und verhält sich wie ein Doppelbett.
-- Übliche Maße: Ecksofa 270 x 210, Wasserbett 200 x 220, Doppelbett 180 x 200, Einzelbett 90 x 200, Schrank 60 tief, Küchenzeile 60 tief, Herd 60 x 60, Spüle 60 x 90, Badewanne 170 x 75, Dusche 90 x 90, WC 38 x 60, Waschbecken 60 x 48, Stuhl 45 x 45, Sessel 80 x 80, Sofa 200 x 90.
+- Übliche Maße: Ecksofa 270 x 210, Wasserbett 200 x 220, Doppelbett 180 x 200, Einzelbett 90 x 200, Schrank 60 tief, Küchenzeile 60 tief, Herd 60 x 60, Spüle 60 x 90, Badewanne 170 x 75, Dusche 90 x 90, WC 38 x 60, Waschbecken 60 x 48, Stuhl 45 x 45, Sessel 80 x 80, Sofa 200 x 90, Treppenlauf 90 bis 110 breit.
 - Kamine und Installationsschächte (im Plan oft ein kleines Quadrat mit Angabe wie 20/20) gibst du als "shaft" an.
+
+# Treppen
+- Treppen ins nächste obere oder untere Geschoss im übertragenen Bereich gibst du immer als Möbel an. Im Plan erkennst du sie an den eng parallelen Stufenlinien, oft mit einer Angabe wie "8 STG 17/28", einem Laufpfeil oder einer schrägen Schnittlinie.
+- "stairs_straight" ist ein gerader Lauf. "stairs_winder_right" und "stairs_winder_left" sind viertelgewendelte Treppen: Die ersten Stufen fächern um einen Pfosten, danach läuft die Treppe gerade weiter.
+- "w" ist die Laufbreite, "h" die gesamte Länge in Laufrichtung (bei gewendelten Treppen einschließlich des Wendelbereichs). Bei Drehung 0 liegt der Antritt (die erste Stufe von diesem Geschoss aus aufwärts) unten (größeres y) und die Treppe steigt nach oben (kleineres y). Steigt sie im Bild nach rechts, ist die Drehung 90, nach unten 180, nach links 270.
+- Bei "stairs_winder_right" betritt man die Treppe bei Drehung 0 unten von der rechten Seite, bei "stairs_winder_left" unten von der linken Seite.
+- Führt die Treppe von diesem Geschoss nur nach unten, zeigt die Laufrichtung trotzdem aufwärts: Der Antritt ist dann das untere Ende der Treppe.
+- Liegt die Treppe in einem eigenen Treppenhaus oder Treppenraum innerhalb des Bereichs, gib diesen als Raum vom Typ "hallway" mit dem Namen "Treppenhaus" an und setze die Treppe hinein. Eine Treppe darf den Raum fast ganz ausfüllen und gilt nicht als Hindernis für Türen.
 
 # Lage im Bild
 "imageBox" beschreibt, wo die übertragene Wohnung im Bild liegt (bei zwei Bildern im zweiten, dem Ausschnitt). Nimm das Rechteck, das alle Raumpolygone einschließlich Balkon umschließt: x0 und y0 sind die Bildposition seiner linken oberen Ecke, x1 und y1 die seiner rechten unteren Ecke, jeweils als Anteil der Bildbreite bzw. Bildhöhe zwischen 0 und 1. Damit wird der Originalplan später deckungsgleich über das Ergebnis gelegt.

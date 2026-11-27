@@ -49,6 +49,9 @@ export const FURNITURE_TYPES = [
   "balcony_chair",
   "flower_box",
   "shaft",
+  "stairs_straight",
+  "stairs_winder_left",
+  "stairs_winder_right",
 ] as const;
 
 export const Room = z.object({
