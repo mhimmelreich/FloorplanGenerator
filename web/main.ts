@@ -435,6 +435,8 @@ const editor = new Editor(graphic, {
   traceImage: $<HTMLImageElement>("trace"),
   traceOpacity: $<HTMLInputElement>("trace-opacity"),
   traceControls: $("tracecontrols"),
+  traceReset: $<HTMLButtonElement>("trace-reset"),
+  tracePins: $("tracepins"),
   wallOptions: $("walloptions"),
   wallThickness: $<HTMLInputElement>("wall-thickness"),
   wallOrient: [...document.querySelectorAll<HTMLButtonElement>("#wall-orient button")],
@@ -455,7 +457,7 @@ interface Cost {
 
 function show(plan: FloorPlan, cost?: Cost, image?: string) {
   editor.setPlan(plan);
-  editor.setTrace(image, plan.imageBox);
+  editor.setTrace(image, plan);
   costLine.hidden = !cost;
   if (cost) {
     const tokens = `${cost.inputTokens.toLocaleString("de-DE")} Eingabe- und ${cost.outputTokens.toLocaleString("de-DE")} Ausgabe-Token, ${cost.model}`;

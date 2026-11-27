@@ -53,6 +53,8 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 # Lage im Bild
 "imageBox" beschreibt, wo die übertragene Wohnung im Bild liegt (bei zwei Bildern im zweiten, dem Ausschnitt). Nimm das Rechteck, das alle Raumpolygone einschließlich Balkon umschließt: x0 und y0 sind die Bildposition seiner linken oberen Ecke, x1 und y1 die seiner rechten unteren Ecke, jeweils als Anteil der Bildbreite bzw. Bildhöhe zwischen 0 und 1. Damit wird der Originalplan später deckungsgleich über das Ergebnis gelegt.
 
+"imageAnchors" sind 4 bis 6 Passpunkte dafür: Wähle Ecken von Raumpolygonen, die im Bild eindeutig zu erkennen sind und möglichst weit auseinanderliegen (am besten die äußersten Ecken der Wohnung, nicht alle auf einer Linie). Gib je Punkt die Plankoordinate x, y in cm exakt so an wie im Raumpolygon und die Bildposition u, v dieser Ecke (Innenkante der Wand) als Anteil von Bildbreite und Bildhöhe. Bestimme u und v sorgfältig, sie werden zum Entzerren benutzt.
+
 # Überschrift
 "title" ist die Geschossbezeichnung, falls sie im Bild steht oder in der Nachricht genannt wird (zum Beispiel "Erdgeschoss"), sonst ein leerer Text.
 

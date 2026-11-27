@@ -111,6 +111,11 @@ export const FloorPlan = z.object({
     .describe(
       "Lage der Wohnung im zuletzt übergebenen Bild, als Anteil von Bildbreite und Bildhöhe (0 bis 1): x0/y0 ist die Bildposition des Punkts mit dem kleinsten x und kleinsten y aller Raumpolygone, x1/y1 die des Punkts mit dem größten x und größten y.",
     ),
+  imageAnchors: z
+    .array(z.object({ x: z.number(), y: z.number(), u: z.number(), v: z.number() }))
+    .describe(
+      "4 bis 6 Passpunkte: weit auseinanderliegende Raumecken mit ihrer Plankoordinate (x, y in cm) und ihrer Position im zuletzt übergebenen Bild (u, v als Anteil von Bildbreite und Bildhöhe, 0 bis 1).",
+    ),
   rooms: z.array(Room),
   doors: z.array(Door),
   windows: z.array(Window),

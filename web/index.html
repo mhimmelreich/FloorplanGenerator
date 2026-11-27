@@ -88,12 +88,14 @@
           <label class="slider">Pauspapier
             <input id="trace-opacity" type="range" min="0" max="100" value="0" />
           </label>
-          <button class="secondary rtool" type="button" data-tool="trace">Pauspapier ausrichten</button>
+          <button class="secondary rtool" type="button" data-tool="trace">Pauspapier aufbügeln</button>
+          <button id="trace-reset" class="secondary" type="button">Zurücksetzen</button>
         </div>
         <p id="edithint" class="hint"></p>
         <div class="graphicwrap">
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
+          <div id="tracepins"></div>
         </div>
         <p id="cost" class="hint cost" hidden></p>
         <div class="row end">

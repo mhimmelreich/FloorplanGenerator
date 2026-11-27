@@ -1,4 +1,5 @@
 import type { FloorPlan, FurnitureType, Point } from "../shared/schema.ts";
+import { apply, fit, invert, mul, type Mat } from "./warp.ts";
 import {
   distToSegment,
   inPolygon,
@@ -54,7 +55,8 @@ const HINTS: Record<Tool, string> = {
   "wall-add": "Ziehe eine Linie, wo die neue Mauer stehen soll. Die Länge bestimmst du, Dicke und Ausrichtung kommen aus der Leiste. Enden nahe einer Wand schließen von selbst an.",
   "wall-pick": "Klicke auf eine vorhandene Wand, um ihre Dicke und Richtung als Referenz zu übernehmen.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
-  trace: "Pauspapier mit gedrückter Maustaste verschieben, mit dem Mausrad vergrößern oder verkleinern.",
+  trace:
+    "Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, der dritte und vierte entzerren. Gesetzte Punkte lassen sich nachziehen.",
 };
 
 /** Editor für das fertige Ergebnis: arbeitet direkt auf dem Grundriss-Modell und zeichnet es neu. */
@@ -78,8 +80,12 @@ export class Editor {
   private refAngle?: number;
   private frame = 0;
   /** Pauspapier: Lage des Originalplans in Plankoordinaten (cm) */
-  private trace?: { x: number; y: number; w: number; h: number };
-  private traceDrag?: { start: Point; x: number; y: number };
+  /** Pauspapier: Abbildung von Bildkoordinaten (0 bis 1) auf Plankoordinaten (cm) */
+  private trace?: Mat;
+  private traceStart?: Mat;
+  /** Von Hand gesetzte Passpunkte: Bildposition (u, v) und Ziel im Plan (x, y) */
+  private pins: { u: number; v: number; x: number; y: number }[] = [];
+  private pinDrag?: { index: number; base: Mat };
 
   constructor(
     private readonly container: HTMLElement,
@@ -96,6 +102,8 @@ export class Editor {
       traceImage: HTMLImageElement;
       traceOpacity: HTMLInputElement;
       traceControls: HTMLElement;
+      traceReset: HTMLButtonElement;
+      tracePins: HTMLElement;
       wallOptions: HTMLElement;
       wallThickness: HTMLInputElement;
       wallOrient: HTMLButtonElement[];
@@ -155,24 +163,12 @@ export class Editor {
     container.addEventListener("pointermove", (event) => this.move(event));
     container.addEventListener("pointerup", () => this.up());
     container.addEventListener("pointercancel", () => this.up());
-    container.addEventListener(
-      "wheel",
-      (event) => {
-        if (this.tool !== "trace" || !this.trace) return;
-        event.preventDefault();
-        const p = this.point(event);
-        if (!p) return;
-        // Um die Mausposition skalieren
-        const k = event.deltaY < 0 ? 1.02 : 1 / 1.02;
-        const t = this.trace;
-        t.x = p.x - (p.x - t.x) * k;
-        t.y = p.y - (p.y - t.y) * k;
-        t.w *= k;
-        t.h *= k;
-        this.placeTrace();
-      },
-      { passive: false },
-    );
+    ui.traceImage.addEventListener("load", () => this.placeTrace());
+    ui.traceReset.addEventListener("click", () => {
+      this.trace = this.traceStart;
+      this.pins = [];
+      this.placeTrace();
+    });
     ui.traceOpacity.addEventListener("input", () => this.placeTrace());
     window.addEventListener("resize", () => this.placeTrace());
     document.addEventListener("keydown", (event) => this.key(event));
@@ -190,42 +186,74 @@ export class Editor {
    * Legt den Originalplan als Pauspapier über das Ergebnis. `box` ist die vom Modell gemeldete
    * Lage der Wohnung im Bild (Anteile 0 bis 1); ohne Bild wird das Pauspapier abgeschaltet.
    */
-  setTrace(image?: string, box?: { x0: number; y0: number; x1: number; y1: number }) {
+  setTrace(image?: string, plan?: FloorPlan) {
     this.ui.traceControls.hidden = !image;
     this.trace = undefined;
-    if (!image || !this.plan) {
-      this.ui.traceImage.hidden = true;
+    this.pins = [];
+    if (!image || !plan) {
+      this.placeTrace();
       return;
     }
-    const pts = this.plan.rooms.flatMap((r) => r.polygon);
+    const pts = plan.rooms.flatMap((r) => r.polygon);
     const minX = Math.min(...pts.map((p) => p.x));
     const maxX = Math.max(...pts.map((p) => p.x));
     const minY = Math.min(...pts.map((p) => p.y));
     const maxY = Math.max(...pts.map((p) => p.y));
-    const valid = box && box.x1 - box.x0 > 0.05 && box.y1 - box.y0 > 0.05 && box.x0 >= -0.2 && box.x1 <= 1.2;
-    const b = valid ? box : { x0: 0, y0: 0, x1: 1, y1: 1 };
-    const w = (maxX - minX) / (b.x1 - b.x0);
-    const h = (maxY - minY) / (b.y1 - b.y0);
-    this.trace = { x: minX - b.x0 * w, y: minY - b.y0 * h, w, h };
+    // Erste Wahl: Passpunkte der Erkennung, affin ausgeglichen
+    const anchors = (plan.imageAnchors ?? []).filter((a) => a.u >= -0.1 && a.u <= 1.1 && a.v >= -0.1 && a.v <= 1.1);
+    let m = anchors.length >= 3 ? fit(anchors.map((a) => [{ x: a.u, y: a.v }, { x: a.x, y: a.y }]), true) : undefined;
+    if (m) {
+      // Nur übernehmen, wenn das Bild nicht gespiegelt oder unsinnig groß bzw. klein abgebildet wird
+      const det = m[0] * m[4] - m[1] * m[3];
+      const area = (maxX - minX) * (maxY - minY);
+      if (!(det > area * 0.5 && det < area * 60)) m = undefined;
+    }
+    if (!m) {
+      const box = plan.imageBox;
+      const valid = box && box.x1 - box.x0 > 0.05 && box.y1 - box.y0 > 0.05 && box.x0 >= -0.2 && box.x1 <= 1.2;
+      const b = valid ? box : { x0: 0, y0: 0, x1: 1, y1: 1 };
+      const w = (maxX - minX) / (b.x1 - b.x0);
+      const h = (maxY - minY) / (b.y1 - b.y0);
+      m = [w, 0, minX - b.x0 * w, 0, h, minY - b.y0 * h, 0, 0, 1];
+    }
+    this.trace = m;
+    this.traceStart = m;
     this.ui.traceImage.src = image;
     this.placeTrace();
   }
 
-  /** Positioniert das Pauspapier-Bild passend zur aktuellen Darstellung. */
+  /** Legt das Pauspapier-Bild per Projektion passend über die aktuelle Darstellung. */
   private placeTrace() {
     const img = this.ui.traceImage;
-    const view = this.container.querySelector("svg")?.viewBox.baseVal;
+    const svg = this.container.querySelector("svg");
+    const view = svg?.viewBox.baseVal;
     const opacity = Number(this.ui.traceOpacity.value) / 100;
-    if (!this.trace || !view || !view.width || opacity <= 0) {
+    const width = this.container.clientWidth;
+    this.ui.tracePins.replaceChildren();
+    if (!this.trace || !view || !view.width || !width || (opacity <= 0 && this.tool !== "trace")) {
       img.hidden = true;
       return;
     }
+    // Das Bild liegt in Originalgröße links oben und wird von dort projiziert
+    const nw = img.naturalWidth || 1000;
+    const nh = img.naturalHeight || 1000;
+    img.style.width = `${nw}px`;
+    img.style.height = `${nh}px`;
+    const k = width / view.width;
+    const toScreen: Mat = [k, 0, -view.x * k, 0, k, -view.y * k, 0, 0, 1];
+    const h = mul(mul(toScreen, this.trace), [1 / nw, 0, 0, 0, 1 / nh, 0, 0, 0, 1]).map((v, _, all) => v / all[8]);
     img.hidden = false;
-    img.style.opacity = String(opacity);
-    img.style.left = `${((this.trace.x - view.x) / view.width) * 100}%`;
-    img.style.top = `${((this.trace.y - view.y) / view.height) * 100}%`;
-    img.style.width = `${(this.trace.w / view.width) * 100}%`;
-    img.style.height = `${(this.trace.h / view.height) * 100}%`;
+    img.style.opacity = String(this.tool === "trace" ? Math.max(opacity, 0.35) : opacity);
+    img.style.transform = `matrix3d(${h[0]},${h[3]},0,${h[6]},${h[1]},${h[4]},0,${h[7]},0,0,1,0,${h[2]},${h[5]},0,${h[8]})`;
+    if (this.tool !== "trace") return;
+    this.pins.forEach((pin, i) => {
+      const dot = document.createElement("span");
+      dot.className = "pin";
+      dot.textContent = String(i + 1);
+      dot.style.left = `${(pin.x - view.x) * k}px`;
+      dot.style.top = `${(pin.y - view.y) * k}px`;
+      this.ui.tracePins.append(dot);
+    });
   }
 
   /** Aktuelles Ergebnis ohne Hervorhebungen, für den Download */
@@ -433,7 +461,22 @@ export class Editor {
     if (!p) return;
     this.container.setPointerCapture(event.pointerId);
     if (this.tool === "trace") {
-      if (this.trace) this.traceDrag = { start: p, x: this.trace.x, y: this.trace.y };
+      const inverse = this.trace && invert(this.trace);
+      if (!this.trace || !inverse) return;
+      const near = (pin: Point) => Math.hypot(pin.x - p.x, pin.y - p.y);
+      let index = this.pins.findIndex((pin) => near(pin) <= this.unit() * 1.4);
+      if (index < 0) {
+        if (this.pins.length >= 4) {
+          // Mehr als vier Punkte legen die Projektion nicht fest: der nächstgelegene wird ersetzt
+          const nearest = this.pins.reduce((best, pin, i) => (near(pin) < near(this.pins[best]) ? i : best), 0);
+          this.pins.splice(nearest, 1);
+        }
+        const uv = apply(inverse, p);
+        this.pins.push({ u: uv.x, v: uv.y, x: p.x, y: p.y });
+        index = this.pins.length - 1;
+      }
+      this.pinDrag = { index, base: this.trace };
+      this.placeTrace();
       return;
     }
     if (this.tool === "wall-pick") {
@@ -480,9 +523,13 @@ export class Editor {
   private move(event: PointerEvent) {
     const p = this.plan && this.point(event);
     if (!p) return;
-    if (this.traceDrag && this.trace) {
-      this.trace.x = this.traceDrag.x + p.x - this.traceDrag.start.x;
-      this.trace.y = this.traceDrag.y + p.y - this.traceDrag.start.y;
+    if (this.pinDrag) {
+      const pin = this.pins[this.pinDrag.index];
+      pin.x = p.x;
+      pin.y = p.y;
+      const base = this.pinDrag.base;
+      const m = fit(this.pins.map((q) => [apply(base, { x: q.u, y: q.v }), { x: q.x, y: q.y }]));
+      if (m) this.trace = mul(m, base);
       this.placeTrace();
       return;
     }
@@ -540,7 +587,7 @@ export class Editor {
   }
 
   private up() {
-    this.traceDrag = undefined;
+    this.pinDrag = undefined;
     this.drag = undefined;
     const guide = this.guide;
     this.guide = undefined;

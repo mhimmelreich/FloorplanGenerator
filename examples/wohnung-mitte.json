@@ -1,6 +1,7 @@
 {
   "title": "Erdgeschoss",
   "imageBox": { "x0": 0, "y0": 0, "x1": 1, "y1": 1 },
+  "imageAnchors": [],
   "rooms": [
     { "id": "eltern", "name": "Eltern", "type": "bedroom", "label": { "x": 250, "y": 330 },
       "polygon": [ { "x": 0, "y": 0 }, { "x": 326, "y": 0 }, { "x": 326, "y": 476 }, { "x": 0, "y": 476 } ] },

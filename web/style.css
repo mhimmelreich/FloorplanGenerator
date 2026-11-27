@@ -45,7 +45,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .graphic { user-select: none; touch-action: none; }
 .cost { margin: 10px 0 0; }
 .graphicwrap { position: relative; overflow: hidden; }
-.trace { position: absolute; pointer-events: none; mix-blend-mode: multiply; max-width: none; }
+.trace { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; mix-blend-mode: multiply; max-width: none; }
+.pin { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #d5463d; color: #fff; font: 600 12px/22px sans-serif; text-align: center; pointer-events: none; box-shadow: 0 0 0 2px #fff; }
 .slider { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .slider input { width: 180px; }
 .toolbar.sub { padding: 8px 10px; background: #f3f6fa; border-radius: 8px; }
