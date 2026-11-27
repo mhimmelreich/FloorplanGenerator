@@ -10,25 +10,59 @@ const upload = $("upload");
 const drop = $("drop");
 const fileInput = $<HTMLInputElement>("file");
 const source = $("source");
-const stage = $("stage");
-const preview = $<HTMLImageElement>("preview");
-const cropBox = $("crop");
+const view = $<HTMLCanvasElement>("view");
+const notesList = $("notes");
+const modeHint = $("modehint");
 const titleInput = $<HTMLInputElement>("title");
 const goButton = $<HTMLButtonElement>("go");
 const status = $("status");
 const result = $("result");
 const graphic = $("graphic");
 
-/** Hochgeladener Plan in voller Auflösung */
+interface P {
+  x: number;
+  y: number;
+}
+type Mode = "line" | "lasso" | "note";
+
+/** Hochgeladener Plan in voller Auflösung, unverändert */
 let page: HTMLCanvasElement | undefined;
-/** Ausschnitt in Anteilen der Bildgröße (0 bis 1) */
-let crop: { x: number; y: number; w: number; h: number } | undefined;
+/** Gedrehter und ausgerichteter Plan; alle Koordinaten unten beziehen sich auf dieses Bild (0 bis 1). */
+let work: HTMLCanvasElement | undefined;
+/** Drehung des Plans in Grad im Uhrzeigersinn */
+let angle = 0;
+let mode: Mode = "lasso";
+/** Polygonlasso um den zu erkennenden Bereich */
+let lasso: P[] = [];
+let lassoClosed = false;
+/** Anmerkungen zu Abweichungen vom Plan */
+let notes: { p: P; text: string }[] = [];
+/** Referenzlinie, während sie gezogen wird */
+let line: { a: P; b: P } | undefined;
+let hover: P | undefined;
 let svg = "";
+
+const HINTS: Record<Mode, string> = {
+  line: "Ziehe eine Linie entlang einer Wand, die waagerecht oder senkrecht sein soll. Der Plan wird danach ausgerichtet.",
+  lasso:
+    "Klicke die Ecken des Bereichs an, der erkannt werden soll. Ein Klick auf den ersten Punkt oder ein Doppelklick schließt die Fläche. Ohne Bereich wird der ganze Plan verwendet.",
+  note: "Klicke auf eine Stelle im Plan und beschreibe darunter, was dort vom Plan abweicht, zum Beispiel „Wand entfernt“ oder „Tür zugemauert“.",
+};
 
 function setStatus(text: string, error = false) {
   status.hidden = !text;
   status.textContent = text;
   status.classList.toggle("error", error);
+}
+
+function setMode(next: Mode) {
+  mode = next;
+  line = undefined;
+  for (const button of document.querySelectorAll<HTMLButtonElement>("button.tool")) {
+    button.classList.toggle("active", button.dataset.mode === mode);
+  }
+  modeHint.textContent = HINTS[mode];
+  draw();
 }
 
 // ---------- Datei laden ----------
@@ -53,11 +87,11 @@ async function loadFile(file: File) {
       canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
     }
     page = canvas;
-    crop = undefined;
-    cropBox.hidden = true;
-    preview.src = canvas.toDataURL("image/jpeg", 0.85);
+    angle = 0;
     upload.hidden = true;
     source.hidden = false;
+    rebuild();
+    setMode("lasso");
   } catch (error) {
     console.error(error);
     setStatus("Die Datei konnte nicht gelesen werden. Unterstützt werden PDF, JPG und PNG.", true);
@@ -85,74 +119,282 @@ drop.addEventListener("drop", (event) => {
 
 $("reset").addEventListener("click", () => {
   page = undefined;
+  work = undefined;
   source.hidden = true;
   result.hidden = true;
   upload.hidden = false;
   setStatus("");
 });
 
-// ---------- Ausschnitt wählen ----------
+// ---------- Drehen und Ausrichten ----------
 
-let dragStart: { x: number; y: number } | undefined;
+/** Baut das Arbeitsbild aus dem Original und dem aktuellen Winkel neu auf. */
+function rebuild(keep?: (p: P) => P) {
+  if (!page) return;
+  const rad = (angle * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad));
+  const sin = Math.abs(Math.sin(rad));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(page.width * cos + page.height * sin);
+  canvas.height = Math.round(page.width * sin + page.height * cos);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(rad);
+  ctx.drawImage(page, -page.width / 2, -page.height / 2);
+  work = canvas;
+  if (keep) {
+    lasso = lasso.map(keep);
+    notes = notes.map((note) => ({ ...note, p: keep(note.p) }));
+  } else {
+    lasso = [];
+    lassoClosed = false;
+    notes = [];
+    renderNotes();
+  }
+  const scale = Math.min(1, 1800 / canvas.width);
+  view.width = Math.round(canvas.width * scale);
+  view.height = Math.round(canvas.height * scale);
+  draw();
+}
 
-function relative(event: PointerEvent) {
-  const box = stage.getBoundingClientRect();
+/** Dreht den Plan um `delta` Grad und nimmt Lasso und Anmerkungen mit. */
+function rotateBy(delta: number) {
+  if (!work) return;
+  const old = { w: work.width, h: work.height };
+  const rad = (delta * Math.PI) / 180;
+  angle = (angle + delta) % 360;
+  let next = { w: 1, h: 1 };
+  rebuild((p) => {
+    // Punkt um die Bildmitte drehen; die neue Bildgröße steht erst nach dem Aufbau fest.
+    const x = (p.x - 0.5) * old.w;
+    const y = (p.y - 0.5) * old.h;
+    return { x: x * Math.cos(rad) - y * Math.sin(rad), y: x * Math.sin(rad) + y * Math.cos(rad) };
+  });
+  next = { w: work!.width, h: work!.height };
+  const back = (p: P) => ({ x: p.x / next.w + 0.5, y: p.y / next.h + 0.5 });
+  lasso = lasso.map(back);
+  notes = notes.map((note) => ({ ...note, p: back(note.p) }));
+  draw();
+}
+
+$("rot-left").addEventListener("click", () => rotateBy(-90));
+$("rot-right").addEventListener("click", () => rotateBy(90));
+$("clear").addEventListener("click", () => {
+  angle = 0;
+  rebuild();
+});
+for (const button of document.querySelectorAll<HTMLButtonElement>("button.tool")) {
+  button.addEventListener("click", () => setMode(button.dataset.mode as Mode));
+}
+
+// ---------- Zeichnen der Arbeitsfläche ----------
+
+function draw() {
+  if (!work) return;
+  const ctx = view.getContext("2d")!;
+  const w = view.width;
+  const h = view.height;
+  const px = (p: P) => [p.x * w, p.y * h] as const;
+  const unit = w / 900;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(work, 0, 0, w, h);
+
+  if (lasso.length) {
+    const outline = () => {
+      ctx.beginPath();
+      lasso.forEach((p, i) => (i ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p))));
+    };
+    if (lassoClosed) {
+      // Alles außerhalb des Bereichs abdunkeln
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      lasso.forEach((p, i) => (i ? ctx.lineTo(...px(p)) : ctx.moveTo(...px(p))));
+      ctx.closePath();
+      ctx.fillStyle = "rgba(30, 40, 50, 0.45)";
+      ctx.fill("evenodd");
+      ctx.restore();
+    }
+    outline();
+    if (lassoClosed) ctx.closePath();
+    else if (hover && mode === "lasso") ctx.lineTo(...px(hover));
+    ctx.strokeStyle = "#3d5a73";
+    ctx.lineWidth = 2 * unit;
+    ctx.stroke();
+    for (const [i, p] of lasso.entries()) {
+      ctx.beginPath();
+      ctx.arc(...px(p), (i === 0 && !lassoClosed ? 6 : 3.5) * unit, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  if (line) {
+    ctx.beginPath();
+    ctx.moveTo(...px(line.a));
+    ctx.lineTo(...px(line.b));
+    ctx.strokeStyle = "#d5463d";
+    ctx.lineWidth = 2 * unit;
+    ctx.setLineDash([8 * unit, 5 * unit]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  notes.forEach((note, i) => drawMarker(ctx, px(note.p)[0], px(note.p)[1], 11 * unit, i + 1));
+}
+
+function drawMarker(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, num: number) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#d5463d";
+  ctx.fill();
+  ctx.lineWidth = r * 0.18;
+  ctx.strokeStyle = "#fff";
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = `700 ${r * 1.25}px 'Segoe UI', Arial, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(num), x, y + r * 0.06);
+}
+
+// ---------- Eingaben auf der Arbeitsfläche ----------
+
+function relative(event: MouseEvent): P {
+  const box = view.getBoundingClientRect();
   return {
     x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)),
     y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)),
   };
 }
 
-function showCrop() {
-  cropBox.hidden = !crop;
-  if (!crop) return;
-  cropBox.style.left = `${crop.x * 100}%`;
-  cropBox.style.top = `${crop.y * 100}%`;
-  cropBox.style.width = `${crop.w * 100}%`;
-  cropBox.style.height = `${crop.h * 100}%`;
+/** Abstand zweier Punkte in Bildschirmpixeln */
+function screenDistance(a: P, b: P) {
+  const box = view.getBoundingClientRect();
+  return Math.hypot((a.x - b.x) * box.width, (a.y - b.y) * box.height);
 }
 
-stage.addEventListener("pointerdown", (event) => {
-  dragStart = relative(event);
-  stage.setPointerCapture(event.pointerId);
-  crop = undefined;
-  showCrop();
-});
-stage.addEventListener("pointermove", (event) => {
-  if (!dragStart) return;
+function closeLasso() {
+  if (lasso.length >= 3) lassoClosed = true;
+  else lasso = [];
+  draw();
+}
+
+view.addEventListener("pointerdown", (event) => {
+  if (!work) return;
   const p = relative(event);
-  crop = {
-    x: Math.min(p.x, dragStart.x),
-    y: Math.min(p.y, dragStart.y),
-    w: Math.abs(p.x - dragStart.x),
-    h: Math.abs(p.y - dragStart.y),
-  };
-  showCrop();
-});
-stage.addEventListener("pointerup", () => {
-  dragStart = undefined;
-  // Ein bloßer Klick hebt die Auswahl auf.
-  if (crop && (crop.w < 0.03 || crop.h < 0.03)) crop = undefined;
-  showCrop();
+  if (mode === "line") {
+    line = { a: p, b: p };
+    view.setPointerCapture(event.pointerId);
+  } else if (mode === "lasso") {
+    if (lassoClosed) {
+      lasso = [];
+      lassoClosed = false;
+    }
+    if (lasso.length >= 3 && screenDistance(p, lasso[0]) < 12) closeLasso();
+    else if (!lasso.length || screenDistance(p, lasso[lasso.length - 1]) > 3) lasso.push(p);
+  } else {
+    notes.push({ p, text: "" });
+    renderNotes(notes.length - 1);
+  }
+  draw();
 });
 
-/** Liefert den gewählten Ausschnitt als JPEG, lange Kante höchstens 2400 px. */
-function croppedImage(): string {
-  const src = page!;
-  const area = crop ?? { x: 0, y: 0, w: 1, h: 1 };
-  const sx = area.x * src.width;
-  const sy = area.y * src.height;
-  const sw = area.w * src.width;
-  const sh = area.h * src.height;
+view.addEventListener("pointermove", (event) => {
+  hover = relative(event);
+  if (line) line.b = hover;
+  if (line || (mode === "lasso" && lasso.length && !lassoClosed)) draw();
+});
+
+view.addEventListener("pointerup", () => {
+  if (!line || !work) return;
+  const dx = (line.b.x - line.a.x) * work.width;
+  const dy = (line.b.y - line.a.y) * work.height;
+  line = undefined;
+  if (Math.hypot(dx, dy) * (view.getBoundingClientRect().width / work.width) < 25) {
+    draw();
+    return;
+  }
+  // Abweichung der Linie von der nächsten Waagerechten oder Senkrechten ausgleichen
+  const theta = (Math.atan2(dy, dx) * 180) / Math.PI;
+  rotateBy(-(theta - Math.round(theta / 90) * 90));
+});
+
+view.addEventListener("dblclick", () => {
+  if (mode === "lasso" && !lassoClosed) closeLasso();
+});
+
+function renderNotes(focus?: number) {
+  notesList.replaceChildren(
+    ...notes.map((note, i) => {
+      const item = document.createElement("li");
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = String(i + 1);
+      const input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = "Was weicht hier vom Plan ab?";
+      input.value = note.text;
+      input.addEventListener("input", () => (note.text = input.value));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "Entfernen";
+      remove.addEventListener("click", () => {
+        notes.splice(i, 1);
+        renderNotes();
+        draw();
+      });
+      item.append(num, input, remove);
+      if (i === focus) setTimeout(() => input.focus());
+      return item;
+    }),
+  );
+}
+
+/**
+ * Liefert das Bild für die Erkennung: auf den gewählten Bereich beschnitten, außerhalb weiß,
+ * Anmerkungen als rote Nummern eingezeichnet, lange Kante höchstens 2400 px.
+ */
+function preparedImage(): { image: string; notes: { number: number; text: string }[] } {
+  const src = work!;
+  const area = lassoClosed ? lasso : [];
+  const xs = area.length ? area.map((p) => p.x) : [0, 1];
+  const ys = area.length ? area.map((p) => p.y) : [0, 1];
+  const pad = area.length ? 0.01 : 0;
+  const x0 = Math.max(0, Math.min(...xs) - pad) * src.width;
+  const y0 = Math.max(0, Math.min(...ys) - pad) * src.height;
+  const sw = Math.min(1, Math.max(...xs) + pad) * src.width - x0;
+  const sh = Math.min(1, Math.max(...ys) + pad) * src.height - y0;
   const scale = Math.min(1, 2400 / Math.max(sw, sh));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(sw * scale);
   canvas.height = Math.round(sh * scale);
   const ctx = canvas.getContext("2d")!;
+  const at = (p: P) => [(p.x * src.width - x0) * scale, (p.y * src.height - y0) * scale] as const;
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.92);
+  ctx.save();
+  if (area.length) {
+    ctx.beginPath();
+    area.forEach((p, i) => (i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p))));
+    ctx.closePath();
+    ctx.clip();
+  }
+  ctx.drawImage(src, x0, y0, sw, sh, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  const used = notes
+    .map((note, i) => ({ ...note, number: i + 1 }))
+    .filter((note) => note.text.trim());
+  const r = Math.max(canvas.width, canvas.height) / 65;
+  for (const note of used) drawMarker(ctx, at(note.p)[0], at(note.p)[1], r, note.number);
+  return {
+    image: canvas.toDataURL("image/jpeg", 0.92),
+    notes: used.map((note) => ({ number: note.number, text: note.text.trim() })),
+  };
 }
 
 // ---------- Erzeugen ----------
@@ -165,7 +407,7 @@ function show(plan: FloorPlan) {
 }
 
 goButton.addEventListener("click", async () => {
-  if (!page) return;
+  if (!work) return;
   goButton.disabled = true;
   result.hidden = true;
   setStatus("Der Plan wird analysiert. Das dauert etwa ein bis zwei Minuten.");
@@ -173,7 +415,7 @@ goButton.addEventListener("click", async () => {
     const response = await fetch("/api/analyze", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ image: croppedImage(), title: titleInput.value }),
+      body: JSON.stringify({ ...preparedImage(), title: titleInput.value }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error ?? "Die Analyse ist fehlgeschlagen.");

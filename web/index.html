@@ -23,13 +23,21 @@
       </section>
 
       <section id="source" class="card" hidden>
-        <p class="hint">
-          Zeigt der Plan mehrere Wohnungen, rahme die gewünschte mit der Maus ein. Ohne Rahmen wird der ganze Plan verwendet.
-        </p>
-        <div id="stage" class="stage">
-          <img id="preview" alt="Hochgeladener Grundriss" draggable="false" />
-          <div id="crop" class="crop" hidden></div>
+        <div class="toolbar">
+          <button id="rot-left" class="secondary" type="button" title="Um 90° nach links drehen">↺ 90°</button>
+          <button id="rot-right" class="secondary" type="button" title="Um 90° nach rechts drehen">↻ 90°</button>
+          <span class="sep"></span>
+          <button id="mode-line" class="secondary tool" type="button" data-mode="line">Ausrichten</button>
+          <button id="mode-lasso" class="secondary tool" type="button" data-mode="lasso">Bereich</button>
+          <button id="mode-note" class="secondary tool" type="button" data-mode="note">Anmerkung</button>
+          <span class="sep"></span>
+          <button id="clear" class="secondary" type="button">Zurücksetzen</button>
         </div>
+        <p id="modehint" class="hint"></p>
+        <div class="stage">
+          <canvas id="view"></canvas>
+        </div>
+        <ol id="notes" class="notes"></ol>
         <div class="row">
           <input id="title" type="text" placeholder="Überschrift, z. B. Erdgeschoss (optional)" />
           <button id="reset" class="secondary" type="button">Anderer Plan</button>

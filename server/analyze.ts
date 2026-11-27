@@ -7,7 +7,10 @@ const MODEL = process.env.FLOORPLAN_MODEL ?? "claude-opus-5-5";
 const SYSTEM = `Du bist ein Fachmann für das Lesen von Bauplänen. Du erhältst das Bild eines technischen Grundrisses (oft ein alter, verzogener Scan mit Maßketten) und überträgst genau eine Wohneinheit in ein strukturiertes Modell. Aus diesem Modell zeichnet ein Programm anschließend automatisch eine Exposé-Grafik, deshalb kommt es auf stimmige Geometrie an.
 
 # Welche Einheit
-Zeigt das Bild mehrere Wohnungen, übertrage nur eine: die im Hinweis des Nutzers genannte, sonst die vollständig sichtbare Wohnung, die der Bildmitte am nächsten liegt. Zu einer Wohnung gehören alle Räume, die über ihre Eingangstür erreichbar sind, einschließlich Balkon oder Terrasse. Treppenhaus und Nachbarwohnungen gehören nicht dazu.
+Der Nutzer hat den zu erkennenden Bereich meist schon ausgeschnitten, alles außerhalb ist weiß. Zeigt das Bild trotzdem mehrere Wohnungen, übertrage nur eine: die vollständig sichtbare Wohnung, die der Bildmitte am nächsten liegt. Zu einer Wohnung gehören alle Räume, die über ihre Eingangstür erreichbar sind, einschließlich Balkon oder Terrasse. Treppenhaus und Nachbarwohnungen gehören nicht dazu.
+
+# Anmerkungen des Nutzers
+Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat sie gesetzt, um an dieser Stelle eine Abweichung des tatsächlichen Zustands vom Plan zu erläutern, der Text zu jeder Nummer steht in der Nachricht. Diese Angaben haben Vorrang vor der Zeichnung: Steht dort zum Beispiel "Wand entfernt", lege die beiden Räume zu einem zusammen, bei "Tür zugemauert" lässt du die Tür weg, bei "ist jetzt Arbeitszimmer" änderst du Name, Typ und Möblierung. Die Kreise selbst überträgst du nicht.
 
 # Koordinaten
 - Einheit Zentimeter, x nach rechts, y nach unten, so ausgerichtet wie im Bild.
@@ -38,7 +41,7 @@ Zeigt das Bild mehrere Wohnungen, übertrage nur eine: die im Hinweis des Nutzer
 - Kamine und Installationsschächte (im Plan oft ein kleines Quadrat mit Angabe wie 20/20) gibst du als "shaft" an.
 
 # Überschrift
-"title" ist die Geschossbezeichnung, falls sie im Bild steht oder im Hinweis genannt wird (zum Beispiel "Erdgeschoss"), sonst ein leerer Text.
+"title" ist die Geschossbezeichnung, falls sie im Bild steht oder in der Nachricht genannt wird (zum Beispiel "Erdgeschoss"), sonst ein leerer Text.
 
 Prüfe am Ende: Liegen alle Öffnungen wirklich in einer Wand zwischen den richtigen Räumen? Ist jeder Raum über eine Tür oder einen Durchgang erreichbar? Überlappen sich keine Räume?`;
 
@@ -55,16 +58,19 @@ export interface AnalyzeInput {
   /** Bilddaten, Base64 ohne Data-URL-Präfix */
   imageBase64: string;
   mediaType: "image/jpeg" | "image/png" | "image/webp";
-  /** Freitext, z. B. welche Wohnung gemeint ist */
-  hint?: string;
+  /** Anmerkungen des Nutzers; die Nummern sind als rote Kreise im Bild eingezeichnet */
+  notes?: { number: number; text: string }[];
   title?: string;
 }
 
 export async function analyzeFloorPlan(input: AnalyzeInput): Promise<FloorPlan> {
   const client = new Anthropic();
   const hints = [
-    input.hint?.trim() ? `Hinweis des Nutzers: ${input.hint.trim()}` : "",
     input.title?.trim() ? `Überschrift: ${input.title.trim()}` : "",
+    input.notes?.length
+      ? "Anmerkungen des Nutzers zu den roten Nummern im Bild:\n" +
+        input.notes.map((note) => `${note.number}: ${note.text}`).join("\n")
+      : "",
   ].filter(Boolean);
 
   let message: Anthropic.Message;

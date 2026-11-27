@@ -42,7 +42,7 @@ app.get("/api/example", (_req, res) => {
 });
 
 app.post("/api/analyze", async (req, res) => {
-  const { image, hint, title } = req.body ?? {};
+  const { image, notes, title } = req.body ?? {};
   const match = typeof image === "string" ? /^data:([\w/+.-]+);base64,(.+)$/s.exec(image) : null;
   const mediaType = MEDIA_TYPES.find((type) => type === match?.[1]);
   if (!match || !mediaType) {
@@ -59,7 +59,12 @@ app.post("/api/analyze", async (req, res) => {
     const plan = await analyzeFloorPlan({
       imageBase64: match[2],
       mediaType,
-      hint: typeof hint === "string" ? hint : undefined,
+      notes: Array.isArray(notes)
+        ? notes
+            .filter((n) => Number.isInteger(n?.number) && typeof n?.text === "string" && n.text.trim())
+            .slice(0, 30)
+            .map((n) => ({ number: n.number as number, text: (n.text as string).trim().slice(0, 300) }))
+        : [],
       title: typeof title === "string" ? title : undefined,
     });
     saveDebug(match[2], mediaType, plan);
