@@ -458,6 +458,7 @@ const editor = new Editor(graphic, {
   traceOpacity: $<HTMLInputElement>("trace-opacity"),
   traceControls: $("tracecontrols"),
   traceReset: $<HTMLButtonElement>("trace-reset"),
+  traceFix: $<HTMLButtonElement>("trace-fix"),
   tracePins: $("tracepins"),
   wallOptions: $("walloptions"),
   wallThickness: $<HTMLInputElement>("wall-thickness"),

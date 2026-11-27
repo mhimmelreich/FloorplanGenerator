@@ -58,7 +58,7 @@ const HINTS: Record<Tool, string> = {
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
   trace:
-    "Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, ab dem dritten wird entzerrt. Beliebig viele Punkte sind möglich, ab dem fünften wird über alle ausgeglichen. Punkte lassen sich nachziehen, ein Rechtsklick entfernt einen Punkt.",
+    "Aufbügeln legt den Originalplan deckungsgleich auf das Ergebnis: Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, ab dem dritten wird entzerrt. Beliebig viele Punkte sind möglich, ab dem fünften wird über alle ausgeglichen. Punkte lassen sich nachziehen, ein Rechtsklick entfernt einen Punkt. „Fixieren“ übernimmt die Lage.",
 };
 
 /** Editor für das fertige Ergebnis: arbeitet direkt auf dem Grundriss-Modell und zeichnet es neu. */
@@ -115,6 +115,7 @@ export class Editor {
       traceOpacity: HTMLInputElement;
       traceControls: HTMLElement;
       traceReset: HTMLButtonElement;
+      traceFix: HTMLButtonElement;
       tracePins: HTMLElement;
       wallOptions: HTMLElement;
       wallThickness: HTMLInputElement;
@@ -228,6 +229,14 @@ export class Editor {
     container.addEventListener("pointerup", () => this.up());
     container.addEventListener("pointercancel", () => this.up());
     ui.traceImage.addEventListener("load", () => this.placeTrace());
+    ui.traceFix.addEventListener("click", () => {
+      // Die Lage bleibt, die Punkte verschwinden, und der Plan darunter lässt sich wieder bearbeiten
+      this.setTool("select");
+      if (Number(ui.traceOpacity.value) < 5) ui.traceOpacity.value = "40";
+      this.placeTrace();
+      ui.hint.textContent =
+        "Pauspapier fixiert: Es bleibt an dieser Stelle liegen, während du das Ergebnis bearbeitest. Über „Pauspapier aufbügeln“ lässt es sich später nachrichten.";
+    });
     ui.traceReset.addEventListener("click", () => {
       this.trace = this.traceStart;
       this.pins = [];
@@ -358,6 +367,8 @@ export class Editor {
         kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";
       this.ui.remove.disabled = !kind || kind === "label";
       this.ui.undo.disabled = !this.undoStack.length;
+      this.ui.traceFix.hidden = this.tool !== "trace";
+      this.ui.traceReset.hidden = this.tool !== "trace";
       this.ui.wallOptions.hidden = this.tool !== "wall-add" && kind !== "wall";
       if (this.tool !== "wall-add") this.ui.wallTip.hidden = true;
       if (kind === "wall" && document.activeElement !== this.ui.wallThickness) {

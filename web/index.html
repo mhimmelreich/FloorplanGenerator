@@ -95,7 +95,9 @@
             <input id="trace-opacity" type="range" min="0" max="100" value="0" />
           </label>
           <button class="secondary rtool" type="button" data-tool="trace">Pauspapier aufbügeln</button>
-          <button id="trace-reset" class="secondary" type="button">Zurücksetzen</button>
+          <button id="trace-fix" type="button" hidden>Fixieren</button>
+          <button id="trace-reset" class="secondary" type="button" hidden>Zurücksetzen</button>
+          <p class="minihint">Der Regler blendet den Originalplan ein. Sitzt er nicht genau, mit „Aufbügeln“ Ecken auf das Ergebnis ziehen und dann fixieren.</p>
         </div>
         <p id="edithint" class="hint"></p>
         <p id="cost" class="hint cost" hidden></p>
