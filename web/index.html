@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FloorplanGenerator</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Grundriss zu Exposéplan</h1>
+        <p>Plan hochladen, fertige Grafik herunterladen.</p>
+      </header>
+
+      <section id="upload" class="card">
+        <label id="drop" class="drop">
+          <input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden />
+          <strong>Grundriss hierher ziehen oder auswählen</strong>
+          <span>PDF, JPG oder PNG</span>
+        </label>
+        <p class="hint"><button id="example" class="link" type="button">Beispiel anzeigen</button></p>
+      </section>
+
+      <section id="source" class="card" hidden>
+        <p class="hint">
+          Zeigt der Plan mehrere Wohnungen, rahme die gewünschte mit der Maus ein. Ohne Rahmen wird der ganze Plan verwendet.
+        </p>
+        <div id="stage" class="stage">
+          <img id="preview" alt="Hochgeladener Grundriss" draggable="false" />
+          <div id="crop" class="crop" hidden></div>
+        </div>
+        <div class="row">
+          <input id="title" type="text" placeholder="Überschrift, z. B. Erdgeschoss (optional)" />
+          <button id="reset" class="secondary" type="button">Anderer Plan</button>
+          <button id="go" type="button">Exposéplan erzeugen</button>
+        </div>
+      </section>
+
+      <p id="status" class="status" hidden></p>
+
+      <section id="result" class="card" hidden>
+        <div id="graphic" class="graphic"></div>
+        <div class="row end">
+          <button id="svg" class="secondary" type="button">SVG herunterladen</button>
+          <button id="png" type="button">PNG herunterladen</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

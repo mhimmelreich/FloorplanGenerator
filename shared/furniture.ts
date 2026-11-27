@@ -1,0 +1,263 @@
+import type { Furniture } from "./schema.ts";
+
+/**
+ * Eigene, prozedural gezeichnete Möbelsymbole (Draufsicht).
+ * Jedes Symbol wird in einer lokalen Box gezeichnet, deren Mittelpunkt im
+ * Ursprung liegt: x von -w/2 bis w/2, y von -h/2 bis h/2.
+ * Bei Drehung 0 zeigt die "Wandseite" (Kopfteil, Rückenlehne, Spülkasten)
+ * nach oben.
+ */
+
+export const WALL_COLOR = "#a39b9c";
+
+const n = (v: number) => Math.round(v * 100) / 100;
+
+function rect(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  extra = "",
+  rx = 0,
+): string {
+  return `<rect x="${n(x)}" y="${n(y)}" width="${n(Math.max(w, 0))}" height="${n(Math.max(h, 0))}"${
+    rx ? ` rx="${n(rx)}"` : ""
+  } fill="${fill}" ${extra}/>`;
+}
+
+const LINE = `stroke="#b9b6b0" stroke-width="0.8"`;
+const SOFT = `stroke="#cfccc6" stroke-width="0.8"`;
+
+type Draw = (w: number, h: number) => string;
+
+const bed =
+  (pillows: number): Draw =>
+  (w, h) => {
+    const x = -w / 2;
+    const y = -h / 2;
+    const f = 6;
+    const pw = (w - 2 * f - 6 * (pillows + 1)) / pillows;
+    const ph = Math.min(h * 0.17, 45);
+    let s = rect(x, y, w, h, "url(#fp-wood)", "", 3);
+    s += rect(x + f, y + f, w - 2 * f, h - 2 * f, "#fbfbfa", SOFT, 3);
+    for (let i = 0; i < pillows; i++) {
+      s += rect(x + f + 6 + i * (pw + 6), y + f + 5, pw, ph, "url(#fp-pillow)", SOFT, 5);
+    }
+    const by = y + f + ph + 12;
+    s += rect(x + f, by, w - 2 * f, h / 2 - f - by, "url(#fp-sheet)", SOFT, 3);
+    s += rect(x + f - 3, by, w - 2 * f + 6, Math.min(24, h * 0.11), "url(#fp-fold)", SOFT, 3);
+    return s;
+  };
+
+const seat =
+  (minCushion: number): Draw =>
+  (w, h) => {
+    const x = -w / 2;
+    const y = -h / 2;
+    const arm = Math.min(14, w * 0.14);
+    const back = Math.min(22, h * 0.28);
+    const count = Math.max(1, Math.round((w - 2 * arm) / minCushion));
+    const cw = (w - 2 * arm) / count;
+    let s = rect(x, y, w, h, "#c3c6c9", "", 7);
+    s += rect(x + 1.5, y + 1.5, w - 3, back, "url(#fp-back)", "", 6);
+    for (let i = 0; i < count; i++) {
+      s += rect(
+        x + arm + i * cw + 1,
+        y + back + 1,
+        cw - 2,
+        h - back - 4,
+        "url(#fp-cushion)",
+        `stroke="#b4b7ba" stroke-width="0.7"`,
+        6,
+      );
+    }
+    s += rect(x + 1.5, y + back * 0.5, arm - 1.5, h - back * 0.5 - 2, "url(#fp-cushion)", `stroke="#b4b7ba" stroke-width="0.7"`, 5);
+    s += rect(x + w - arm, y + back * 0.5, arm - 1.5, h - back * 0.5 - 2, "url(#fp-cushion)", `stroke="#b4b7ba" stroke-width="0.7"`, 5);
+    return s;
+  };
+
+const table: Draw = (w, h) =>
+  rect(-w / 2, -h / 2, w, h, "#fdfdfc", `stroke="#d2a273" stroke-width="2"`, 2);
+
+/** Weißer Korpus mit Teilungslinien entlang der langen Seite. */
+const cabinet =
+  (module: number): Draw =>
+  (w, h) => {
+    let s = rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE);
+    const along = w >= h;
+    const len = along ? w : h;
+    const count = Math.max(1, Math.round(len / module));
+    for (let i = 1; i < count; i++) {
+      const p = -len / 2 + (i * len) / count;
+      s += along
+        ? `<line x1="${n(p)}" y1="${n(-h / 2)}" x2="${n(p)}" y2="${n(h / 2)}" ${SOFT}/>`
+        : `<line x1="${n(-w / 2)}" y1="${n(p)}" x2="${n(w / 2)}" y2="${n(p)}" ${SOFT}/>`;
+    }
+    return s;
+  };
+
+const DRAW: Record<Furniture["type"], Draw> = {
+  bed_double: bed(2),
+  bed_single: bed(1),
+  nightstand: (w, h) => rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE, 1.5),
+  wardrobe: cabinet(95),
+  shelf: cabinet(90),
+  kitchen_counter: cabinet(60),
+  sofa: seat(70),
+  armchair: seat(200),
+  coffee_table: table,
+  dining_table: table,
+  desk: (w, h) => rect(-w / 2, -h / 2, w, h, "url(#fp-wood)", "", 2),
+  chair: (w, h) => {
+    const x = -w / 2;
+    const y = -h / 2;
+    return (
+      rect(x, y + h * 0.12, w, h * 0.88, "#d5463d", "", 6) +
+      rect(x - 1, y, w + 2, h * 0.24, "#8f9498", "", 4)
+    );
+  },
+  tv_unit: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE, 2) +
+    rect(-w * 0.36, h / 2 - Math.min(h * 0.35, 9), w * 0.72, Math.min(h * 0.22, 5), "#2f3133", "", 1),
+  stove: (w, h) => {
+    const r = Math.min(w, h) * 0.17;
+    let s = rect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, "#2c2d2f", "", 3);
+    for (const [cx, cy] of [
+      [-0.22, -0.22],
+      [0.22, -0.22],
+      [-0.22, 0.22],
+      [0.22, 0.22],
+    ]) {
+      s += `<circle cx="${n(cx * w)}" cy="${n(cy * h)}" r="${n(r)}" fill="none" stroke="#77797c" stroke-width="1"/>`;
+    }
+    return s;
+  },
+  sink: (w, h) => {
+    const along = h >= w;
+    const bw = along ? w - 14 : w * 0.5;
+    const bh = along ? h * 0.5 : h - 14;
+    const bx = along ? -bw / 2 : -w / 2 + 6;
+    const by = along ? -h / 2 + 6 : -bh / 2;
+    return (
+      rect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, "url(#fp-steel)", `stroke="#9a9c9f" stroke-width="0.8"`, 3) +
+      rect(bx, by, bw, bh, "#c9ccce", `stroke="#8d9093" stroke-width="0.8"`, 5) +
+      `<circle cx="${n(bx + bw / 2)}" cy="${n(by + bh / 2)}" r="2.2" fill="#6f7275"/>`
+    );
+  },
+  fridge: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE, 2) +
+    rect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, "#f1f2f3", SOFT, 2),
+  bathtub: (w, h) => {
+    const along = w >= h;
+    const tx = along ? -w / 2 + 11 : 0;
+    const ty = along ? 0 : -h / 2 + 11;
+    return (
+      rect(-w / 2, -h / 2, w, h, "#fdfdfd", LINE, 4) +
+      rect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, "url(#fp-basin)", `stroke="#d4d6d8" stroke-width="0.8"`, 16) +
+      `<circle cx="${n(tx)}" cy="${n(ty)}" r="3" fill="#a9acaf"/>`
+    );
+  },
+  shower: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#fdfdfd", LINE, 2) +
+    `<path d="M${n(-w / 2)} ${n(-h / 2)}L${n(w / 2)} ${n(h / 2)}M${n(w / 2)} ${n(-h / 2)}L${n(-w / 2)} ${n(h / 2)}" ${SOFT} fill="none"/>` +
+    `<circle r="4" fill="#c4c7ca"/>`,
+  toilet: (w, h) => {
+    const tank = h * 0.3;
+    return (
+      `<ellipse cx="0" cy="${n(-h / 2 + tank + (h - tank) / 2 - 2)}" rx="${n(w * 0.46)}" ry="${n((h - tank) / 2 + 2)}" fill="url(#fp-basin)" stroke="#c9cbce" stroke-width="0.8"/>` +
+      `<ellipse cx="0" cy="${n(-h / 2 + tank + (h - tank) / 2)}" rx="${n(w * 0.3)}" ry="${n((h - tank) / 2 - 5)}" fill="#fdfdfd" stroke="#d9dbdd" stroke-width="0.6"/>` +
+      rect(-w / 2, -h / 2, w, tank, "#fdfdfd", LINE, 3)
+    );
+  },
+  washbasin: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#fdfdfd", LINE, Math.min(w, h) * 0.3) +
+    `<ellipse cx="0" cy="${n(h * 0.06)}" rx="${n(w * 0.36)}" ry="${n(h * 0.3)}" fill="url(#fp-basin)" stroke="#d4d6d8" stroke-width="0.7"/>` +
+    rect(-1.5, -h / 2 + 3, 3, h * 0.26, "#a9acaf", "", 1.5),
+  washing_machine: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE, 2) +
+    `<circle r="${n(Math.min(w, h) * 0.3)}" fill="#e3e6e8" stroke="#b9bcbf" stroke-width="1"/>`,
+  plant: (w, h) => {
+    const r = Math.min(w, h) / 2;
+    let s = "";
+    for (let i = 0; i < 9; i++) {
+      const a = (i * 360) / 9;
+      s += `<ellipse cx="0" cy="${n(-r * 0.52)}" rx="${n(r * 0.24)}" ry="${n(r * 0.5)}" fill="${
+        i % 2 ? "#4e9a3d" : "#3a7d2e"
+      }" transform="rotate(${a})"/>`;
+    }
+    for (let i = 0; i < 6; i++) {
+      s += `<ellipse cx="0" cy="${n(-r * 0.28)}" rx="${n(r * 0.16)}" ry="${n(r * 0.3)}" fill="#7dc45f" transform="rotate(${i * 60 + 20})"/>`;
+    }
+    return s;
+  },
+  balcony_table: (w, h) =>
+    `<ellipse rx="${n(w / 2)}" ry="${n(h / 2)}" fill="#8f9193" stroke="#7b7d7f" stroke-width="0.8"/>`,
+  balcony_chair: (w, h) => {
+    let s = rect(-w / 2, -h / 2, w, h, "#7f8284", "", 6);
+    s += rect(-w / 2 + 4, -h / 2 + h * 0.2, w - 8, h * 0.72, "#9a9d9f", "", 4);
+    for (let i = 1; i < 4; i++) {
+      const lx = -w / 2 + 4 + (i * (w - 8)) / 4;
+      s += `<line x1="${n(lx)}" y1="${n(-h / 2 + h * 0.24)}" x2="${n(lx)}" y2="${n(h / 2 - h * 0.12)}" stroke="#6f7274" stroke-width="1"/>`;
+    }
+    return s;
+  },
+  flower_box: (w, h) => {
+    const along = w >= h;
+    const len = along ? w : h;
+    const r = Math.min(w, h) * 0.55;
+    const count = Math.max(2, Math.round(len / (r * 1.3)));
+    let s = rect(-w / 2, -h / 2, w, h, "#6b4a35", "", 2);
+    for (let i = 0; i < count; i++) {
+      const p = -len / 2 + ((i + 0.5) * len) / count;
+      const cx = along ? p : 0;
+      const cy = along ? 0 : p;
+      s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${i % 2 ? "#2f7a34" : "#c2264b"}"/>`;
+      s += `<circle cx="${n(cx + r * 0.3)}" cy="${n(cy - r * 0.2)}" r="${n(r * 0.45)}" fill="${i % 2 ? "#c2264b" : "#e2557a"}"/>`;
+    }
+    return s;
+  },
+  shaft: (w, h) => {
+    const q = Math.min(w, h) * 0.42;
+    return (
+      rect(-w / 2, -h / 2, w, h, WALL_COLOR) +
+      rect(-q / 2, -q / 2, q, q, "#ffffff")
+    );
+  },
+};
+
+/** Symbole, die flach am Boden liegen bzw. zur Wand gehören und keinen Schatten werfen. */
+const FLAT = new Set<Furniture["type"]>(["shaft"]);
+
+export function drawFurniture(f: Furniture): string {
+  const body = DRAW[f.type](f.w, f.h);
+  const filter = FLAT.has(f.type) ? "" : ` filter="url(#fp-shadow-sm)"`;
+  return `<g transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})"${filter}>${body}</g>`;
+}
+
+/** Verläufe, die die Möbelsymbole verwenden. */
+export const FURNITURE_DEFS = `
+<linearGradient id="fp-wood" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#cf9458"/><stop offset="1" stop-color="#b9793f"/>
+</linearGradient>
+<linearGradient id="fp-pillow" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e3e1"/>
+</linearGradient>
+<linearGradient id="fp-sheet" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#f6f6f4"/><stop offset="1" stop-color="#e2e2df"/>
+</linearGradient>
+<linearGradient id="fp-fold" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#dcdcd9"/><stop offset="1" stop-color="#f4f4f2"/>
+</linearGradient>
+<linearGradient id="fp-back" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#b3b6b9"/><stop offset="1" stop-color="#c9cccf"/>
+</linearGradient>
+<linearGradient id="fp-cushion" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#e3e5e7"/><stop offset="1" stop-color="#cdd0d2"/>
+</linearGradient>
+<linearGradient id="fp-steel" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#eceeef"/><stop offset="1" stop-color="#c7cacc"/>
+</linearGradient>
+<radialGradient id="fp-basin" cx="0.5" cy="0.5" r="0.75">
+  <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe1e3"/>
+</radialGradient>`;

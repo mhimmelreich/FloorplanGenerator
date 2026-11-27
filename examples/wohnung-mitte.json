@@ -1,0 +1,68 @@
+{
+  "title": "Erdgeschoss",
+  "rooms": [
+    { "id": "eltern", "name": "Eltern", "type": "bedroom", "label": { "x": 250, "y": 330 },
+      "polygon": [ { "x": 0, "y": 0 }, { "x": 326, "y": 0 }, { "x": 326, "y": 476 }, { "x": 0, "y": 476 } ] },
+    { "id": "bad", "name": "Bad", "type": "bath", "label": { "x": 405, "y": 140 },
+      "polygon": [ { "x": 350, "y": 0 }, { "x": 538.5, "y": 0 }, { "x": 538.5, "y": 254 }, { "x": 350, "y": 254 } ] },
+    { "id": "gard", "name": "Gard.", "type": "storage", "label": { "x": 412, "y": 305 },
+      "polygon": [ { "x": 350, "y": 265.5 }, { "x": 538.5, "y": 265.5 }, { "x": 538.5, "y": 338.5 }, { "x": 350, "y": 338.5 } ] },
+    { "id": "flur", "name": "Flur", "type": "hallway", "label": { "x": 560, "y": 425 },
+      "polygon": [ { "x": 350, "y": 350 }, { "x": 851, "y": 350 }, { "x": 851, "y": 476 }, { "x": 350, "y": 476 } ] },
+    { "id": "kueche", "name": "Küche", "type": "kitchen", "label": { "x": 705, "y": 265 },
+      "polygon": [ { "x": 550, "y": 112.5 }, { "x": 851, "y": 112.5 }, { "x": 851, "y": 338.5 }, { "x": 550, "y": 338.5 } ] },
+    { "id": "wohnen", "name": "Wohnen", "type": "living", "label": { "x": 1075, "y": 190 },
+      "polygon": [ { "x": 862.5, "y": 0 }, { "x": 1288.5, "y": 0 }, { "x": 1288.5, "y": 476 }, { "x": 862.5, "y": 476 } ] },
+    { "id": "balkon", "name": "Balkon", "type": "balcony", "label": { "x": 703, "y": 50 },
+      "polygon": [ { "x": 568.5, "y": -95 }, { "x": 838.5, "y": -95 }, { "x": 838.5, "y": 82.5 }, { "x": 568.5, "y": 82.5 } ] }
+  ],
+  "doors": [
+    { "a": { "x": 338, "y": 355 }, "b": { "x": 338, "y": 445 }, "hinge": "a", "swingInto": "eltern", "entrance": false },
+    { "a": { "x": 364, "y": 260 }, "b": { "x": 437, "y": 260 }, "hinge": "b", "swingInto": "bad", "entrance": false },
+    { "a": { "x": 704, "y": 344 }, "b": { "x": 778, "y": 344 }, "hinge": "a", "swingInto": "kueche", "entrance": false },
+    { "a": { "x": 857, "y": 368 }, "b": { "x": 857, "y": 456 }, "hinge": "a", "swingInto": "wohnen", "entrance": false },
+    { "a": { "x": 850, "y": 5 }, "b": { "x": 850, "y": 78 }, "hinge": "b", "swingInto": "wohnen", "entrance": false },
+    { "a": { "x": 655, "y": 491 }, "b": { "x": 743, "y": 491 }, "hinge": "b", "swingInto": "flur", "entrance": true }
+  ],
+  "windows": [
+    { "a": { "x": 70, "y": -15 }, "b": { "x": 258, "y": -15 } },
+    { "a": { "x": 381, "y": -15 }, "b": { "x": 507, "y": -15 } },
+    { "a": { "x": 625, "y": 97.5 }, "b": { "x": 776, "y": 97.5 } },
+    { "a": { "x": 975, "y": -15 }, "b": { "x": 1235, "y": -15 } }
+  ],
+  "passages": [
+    { "a": { "x": 350, "y": 344 }, "b": { "x": 455, "y": 344 } }
+  ],
+  "furniture": [
+    { "type": "bed_double", "x": 102, "y": 180, "w": 190, "h": 204, "rotation": 270 },
+    { "type": "nightstand", "x": 22, "y": 62, "w": 44, "h": 44, "rotation": 0 },
+    { "type": "nightstand", "x": 22, "y": 298, "w": 44, "h": 44, "rotation": 0 },
+    { "type": "wardrobe", "x": 163, "y": 446, "w": 326, "h": 60, "rotation": 0 },
+    { "type": "bathtub", "x": 444, "y": 38, "w": 180, "h": 76, "rotation": 0 },
+    { "type": "toilet", "x": 508, "y": 118, "w": 38, "h": 60, "rotation": 90 },
+    { "type": "washbasin", "x": 514, "y": 196, "w": 58, "h": 48, "rotation": 90 },
+    { "type": "wardrobe", "x": 506, "y": 302, "w": 64, "h": 73, "rotation": 0 },
+    { "type": "kitchen_counter", "x": 580, "y": 225.5, "w": 60, "h": 226, "rotation": 0 },
+    { "type": "kitchen_counter", "x": 730.5, "y": 142.5, "w": 241, "h": 60, "rotation": 0 },
+    { "type": "kitchen_counter", "x": 821, "y": 230, "w": 60, "h": 115, "rotation": 0 },
+    { "type": "stove", "x": 580, "y": 162, "w": 60, "h": 60, "rotation": 0 },
+    { "type": "sink", "x": 580, "y": 245, "w": 60, "h": 90, "rotation": 0 },
+    { "type": "shaft", "x": 826, "y": 313.5, "w": 50, "h": 50, "rotation": 0 },
+    { "type": "dining_table", "x": 1090, "y": 62, "w": 80, "h": 112, "rotation": 0 },
+    { "type": "chair", "x": 1030, "y": 36, "w": 44, "h": 44, "rotation": 270 },
+    { "type": "chair", "x": 1030, "y": 88, "w": 44, "h": 44, "rotation": 270 },
+    { "type": "chair", "x": 1150, "y": 36, "w": 44, "h": 44, "rotation": 90 },
+    { "type": "chair", "x": 1150, "y": 88, "w": 44, "h": 44, "rotation": 90 },
+    { "type": "armchair", "x": 1030, "y": 285, "w": 76, "h": 76, "rotation": 0 },
+    { "type": "armchair", "x": 1122, "y": 285, "w": 76, "h": 76, "rotation": 0 },
+    { "type": "coffee_table", "x": 1076, "y": 353, "w": 120, "h": 52, "rotation": 0 },
+    { "type": "sofa", "x": 1076, "y": 430, "w": 200, "h": 86, "rotation": 180 },
+    { "type": "shelf", "x": 1263, "y": 340, "w": 50, "h": 262, "rotation": 0 },
+    { "type": "plant", "x": 1252, "y": 150, "w": 56, "h": 56, "rotation": 0 },
+    { "type": "balcony_table", "x": 703, "y": -20, "w": 70, "h": 70, "rotation": 0 },
+    { "type": "balcony_chair", "x": 632, "y": -20, "w": 52, "h": 52, "rotation": 270 },
+    { "type": "balcony_chair", "x": 774, "y": -20, "w": 52, "h": 52, "rotation": 90 },
+    { "type": "flower_box", "x": 632, "y": -84, "w": 62, "h": 16, "rotation": 0 },
+    { "type": "flower_box", "x": 774, "y": -84, "w": 62, "h": 16, "rotation": 0 }
+  ]
+}

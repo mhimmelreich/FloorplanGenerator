@@ -1,0 +1,406 @@
+import type { Door, FloorPlan, Point, Room, RoomType } from "./schema.ts";
+import { drawFurniture, FURNITURE_DEFS, WALL_COLOR } from "./furniture.ts";
+
+export interface RenderOptions {
+  /** Wandstärke der Außenwände in cm. Innenwände ergeben sich aus den Raumabständen. */
+  wallThickness?: number;
+  /** Hinweistext unten rechts. Leerer Text blendet ihn aus. */
+  note?: string;
+  /** Farbe des Eingangspfeils. */
+  accent?: string;
+  /** Pixelbreite des erzeugten Bildes (Seitenverhältnis DIN A4 quer). */
+  widthPx?: number;
+}
+
+const n = (v: number) => Math.round(v * 100) / 100;
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// ---------- Geometrie ----------
+
+function inPolygon(p: Point, poly: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function distToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function distToPolygon(p: Point, poly: Point[]): number {
+  let d = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    d = Math.min(d, distToSegment(p, poly[i], poly[(i + 1) % poly.length]));
+  }
+  return d;
+}
+
+function centroid(poly: Point[]): Point {
+  const s = poly.reduce((acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }), { x: 0, y: 0 });
+  return { x: s.x / poly.length, y: s.y / poly.length };
+}
+
+const pathOf = (poly: Point[]) =>
+  "M" + poly.map((p) => `${n(p.x)} ${n(p.y)}`).join("L") + "Z";
+
+/** Eine Wandöffnung, eingepasst in die tatsächlich vorhandene Wand. */
+interface Opening {
+  /** Mittelpunkt auf der Wandachse */
+  c: Point;
+  /** Einheitsvektor entlang der Wand (von a nach b) */
+  d: Point;
+  /** Einheitsvektor quer zur Wand */
+  nrm: Point;
+  length: number;
+  thickness: number;
+}
+
+class Geometry {
+  readonly indoor: Room[];
+  constructor(
+    readonly plan: FloorPlan,
+    readonly t: number,
+  ) {
+    this.indoor = plan.rooms.filter((r) => r.type !== "balcony" && r.polygon.length >= 3);
+  }
+
+  roomAt(p: Point, rooms: Room[] = this.plan.rooms): Room | undefined {
+    return rooms.find((r) => r.polygon.length >= 3 && inPolygon(p, r.polygon));
+  }
+
+  /** Wand ist alles, was höchstens `t` von einem Innenraum entfernt und in keinem Innenraum liegt. */
+  isWall(p: Point): boolean {
+    if (this.roomAt(p, this.indoor)) return false;
+    return this.indoor.some((r) => distToPolygon(p, r.polygon) <= this.t);
+  }
+
+  /**
+   * Passt eine vom Modell ungefähr angegebene Öffnung in die Wand ein:
+   * richtet sie an den Achsen aus und bestimmt Wandmitte und Wandstärke.
+   */
+  fitOpening(a: Point, b: Point): Opening | undefined {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 20) return undefined;
+    // Fast achsparallele Öffnungen exakt ausrichten.
+    if (Math.abs(dx) > Math.abs(dy) * 5) dy = 0;
+    else if (Math.abs(dy) > Math.abs(dx) * 5) dx = 0;
+    const l = Math.hypot(dx, dy);
+    const d = { x: dx / l, y: dy / l };
+    const nrm = { x: -d.y, y: d.x };
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const at = (s: number, u = 0) => ({
+      x: m.x + nrm.x * s + d.x * u,
+      y: m.y + nrm.y * s + d.y * u,
+    });
+    // Quer zur Wand abtasten, an drei Stellen entlang der Öffnung.
+    const reach = this.t * 2 + 20;
+    const wallAt = (s: number) =>
+      [-0.3, 0, 0.3].filter((u) => this.isWall(at(s, u * length))).length >= 2;
+    let start: number | undefined;
+    for (let off = 0; off <= reach && start === undefined; off++) {
+      if (wallAt(off)) start = off;
+      else if (wallAt(-off)) start = -off;
+    }
+    if (start === undefined) return undefined;
+    let lo = start;
+    let hi = start;
+    while (lo - 1 >= -reach * 2 && wallAt(lo - 1)) lo--;
+    while (hi + 1 <= reach * 2 && wallAt(hi + 1)) hi++;
+    const mid = (lo + hi) / 2;
+    return { c: at(mid), d, nrm, length, thickness: hi - lo + 1 };
+  }
+}
+
+function openingRect(o: Opening, grow = 0): string {
+  const hl = o.length / 2;
+  const ht = o.thickness / 2 + grow;
+  const pts = [
+    [-hl, -ht],
+    [hl, -ht],
+    [hl, ht],
+    [-hl, ht],
+  ].map(([u, s]) => ({ x: o.c.x + o.d.x * u + o.nrm.x * s, y: o.c.y + o.d.y * u + o.nrm.y * s }));
+  return pathOf(pts);
+}
+
+// ---------- Bodenbeläge ----------
+
+const FLOOR: Record<RoomType, string> = {
+  living: "#e9e4db",
+  bedroom: "#e9e4db",
+  kids: "#e9e4db",
+  hallway: "#e9e4db",
+  storage: "#e9e4db",
+  other: "#e9e4db",
+  kitchen: "url(#fp-floor-kitchen)",
+  bath: "url(#fp-floor-bath)",
+  wc: "url(#fp-floor-bath)",
+  balcony: "url(#fp-floor-balcony)",
+};
+
+const TEXTURED = new Set<RoomType>(["kitchen", "bath", "wc", "balcony"]);
+
+const FLOOR_DEFS = `
+<pattern id="fp-floor-bath" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+  <rect width="56" height="56" fill="#f1f0ed"/>
+  <path d="M0 0H56M0 0V56" stroke="#bdbab4" stroke-width="1.4" fill="none"/>
+</pattern>
+<pattern id="fp-floor-kitchen" width="60" height="60" patternUnits="userSpaceOnUse">
+  <rect width="60" height="60" fill="#e2e1dd"/>
+  <path d="M0 0H60M0 0V60" stroke="#b9b6b0" stroke-width="1.4" fill="none"/>
+</pattern>
+<pattern id="fp-floor-balcony" width="90" height="90" patternUnits="userSpaceOnUse">
+  <rect width="90" height="90" fill="#b8b9ba"/>
+  <path d="M0 0H90M0 0V90" stroke="#9c9d9e" stroke-width="1.4" fill="none"/>
+</pattern>
+<filter id="fp-grain" x="0" y="0" width="100%" height="100%">
+  <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="4" seed="7"/>
+  <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -0.55"/>
+</filter>
+<filter id="fp-shadow" x="-5%" y="-5%" width="112%" height="112%">
+  <feDropShadow dx="5" dy="6" stdDeviation="5" flood-color="#000" flood-opacity="0.3"/>
+</filter>
+<filter id="fp-shadow-sm" x="-20%" y="-20%" width="150%" height="150%">
+  <feDropShadow dx="1.5" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.28"/>
+</filter>`;
+
+// ---------- Rendering ----------
+
+export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string {
+  const t = options.wallThickness ?? 30;
+  const note = options.note ?? "Exposéplan, nicht maßstäblich";
+  const accent = options.accent ?? "#d5463d";
+  const widthPx = options.widthPx ?? 2480;
+  const geo = new Geometry(plan, t);
+  const rooms = plan.rooms.filter((r) => r.polygon.length >= 3);
+  if (!rooms.length) throw new Error("Der Grundriss enthält keine Räume.");
+
+  // Ausdehnung des Plans inklusive Außenwänden
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const r of rooms) {
+    const pad = r.type === "balcony" ? 6 : t;
+    for (const p of r.polygon) {
+      minX = Math.min(minX, p.x - pad);
+      minY = Math.min(minY, p.y - pad);
+      maxX = Math.max(maxX, p.x + pad);
+      maxY = Math.max(maxY, p.y + pad);
+    }
+  }
+  const pw = maxX - minX;
+  const ph = maxY - minY;
+
+  // Seite im Format DIN A4 quer; der Plan wird mit Rändern eingepasst.
+  const ratio = 297 / 210;
+  const fx = 0.9;
+  const fyTop = 0.17;
+  const fyBottom = 0.13;
+  const pageW = Math.max(pw / fx, (ph / (1 - fyTop - fyBottom)) * ratio);
+  const pageH = pageW / ratio;
+  const vx = minX - (pageW - pw) / 2;
+  const availTop = pageH * fyTop;
+  const availH = pageH * (1 - fyTop - fyBottom);
+  const vy = minY - availTop - (availH - ph) / 2;
+  const u = pageW / 100; // Layout-Einheit: 1 % der Seitenbreite
+
+  const out: string[] = [];
+  const page = `x="${n(vx)}" y="${n(vy)}" width="${n(pageW)}" height="${n(pageH)}"`;
+
+  // Öffnungen in die Wände einpassen
+  const doors = plan.doors
+    .map((door) => ({ door, o: geo.fitOpening(door.a, door.b) }))
+    .filter((x): x is { door: Door; o: Opening } => !!x.o);
+  const windows = plan.windows
+    .map((w) => geo.fitOpening(w.a, w.b))
+    .filter((o): o is Opening => !!o);
+  const passages = plan.passages
+    .map((p) => geo.fitOpening(p.a, p.b))
+    .filter((o): o is Opening => !!o);
+  const cuts = [...doors.map((x) => x.o), ...windows, ...passages];
+
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(vx)} ${n(vy)} ${n(pageW)} ${n(pageH)}" width="${widthPx}" height="${Math.round(
+      widthPx / ratio,
+    )}" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">`,
+  );
+  out.push(`<defs>${FLOOR_DEFS}${FURNITURE_DEFS}`);
+  out.push(
+    `<mask id="fp-wallmask" maskUnits="userSpaceOnUse" ${page}>` +
+      `<rect ${page} fill="#000"/>` +
+      `<g fill="#fff" stroke="#fff" stroke-width="${n(t * 2)}" stroke-linejoin="miter" stroke-miterlimit="4">` +
+      geo.indoor.map((r) => `<path d="${pathOf(r.polygon)}"/>`).join("") +
+      `</g><g fill="#000">` +
+      geo.indoor.map((r) => `<path d="${pathOf(r.polygon)}"/>`).join("") +
+      cuts.map((o) => `<path d="${openingRect(o, 1)}"/>`).join("") +
+      `</g></mask>`,
+  );
+  out.push(
+    `<clipPath id="fp-textured">` +
+      rooms
+        .filter((r) => TEXTURED.has(r.type))
+        .map((r) => `<path d="${pathOf(r.polygon)}"/>`)
+        .join("") +
+      `</clipPath>`,
+  );
+  out.push(`</defs>`);
+  out.push(`<rect ${page} fill="#ffffff"/>`);
+
+  // Böden: Balkone zuerst, damit Innenräume und Wände darüber liegen
+  const ordered = [...rooms].sort(
+    (a, b) => Number(b.type === "balcony") - Number(a.type === "balcony"),
+  );
+  for (const r of ordered) {
+    const d = pathOf(r.polygon);
+    if (r.type === "balcony") {
+      out.push(
+        `<path d="${d}" fill="${FLOOR.balcony}" stroke="#f4f4f4" stroke-width="7" stroke-linejoin="miter" filter="url(#fp-shadow-sm)"/>`,
+      );
+    } else {
+      out.push(`<path d="${d}" fill="${FLOOR[r.type]}"/>`);
+    }
+  }
+  // Steinmaserung auf gefliesten Flächen
+  out.push(
+    `<g clip-path="url(#fp-textured)"><rect ${page} filter="url(#fp-grain)" opacity="0.32"/></g>`,
+  );
+  // Boden in Tür- und Durchgangsöffnungen
+  for (const o of [...doors.map((x) => x.o), ...passages]) {
+    const side = (s: number) =>
+      geo.roomAt({
+        x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 4),
+        y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 4),
+      });
+    const room = side(1) ?? side(-1);
+    const fill = room && !TEXTURED.has(room.type) ? FLOOR[room.type] : FLOOR.hallway;
+    out.push(`<path d="${openingRect(o, 2)}" fill="${fill}"/>`);
+  }
+
+  // Möbel (Schächte gehören zur Wand und kommen später)
+  for (const f of plan.furniture) if (f.type !== "shaft") out.push(drawFurniture(f));
+
+  // Wände
+  out.push(
+    `<g filter="url(#fp-shadow)"><rect ${page} fill="${WALL_COLOR}" mask="url(#fp-wallmask)"/></g>`,
+  );
+  for (const f of plan.furniture) if (f.type === "shaft") out.push(drawFurniture(f));
+
+  // Fenster
+  for (const o of windows) {
+    const hl = o.length / 2;
+    const ht = Math.min(o.thickness / 2, 9);
+    const tr = `matrix(${n(o.d.x)} ${n(o.d.y)} ${n(o.nrm.x)} ${n(o.nrm.y)} ${n(o.c.x)} ${n(o.c.y)})`;
+    const post = (x: number) =>
+      `<rect x="${n(x - 5)}" y="${n(-ht)}" width="10" height="${n(ht * 2)}" fill="#fff" stroke="#b5b2ad" stroke-width="0.8"/>`;
+    out.push(
+      `<g transform="${tr}">` +
+        `<rect x="${n(-hl)}" y="${n(-o.thickness / 2)}" width="${n(o.length)}" height="${n(o.thickness)}" fill="#f7f7f6"/>` +
+        `<rect x="${n(-hl)}" y="${n(-ht)}" width="${n(o.length)}" height="${n(ht * 2)}" fill="#fff" stroke="#b5b2ad" stroke-width="0.8"/>` +
+        `<rect x="${n(-hl + 5)}" y="-2" width="${n(o.length - 10)}" height="4" fill="#bfe3ea" stroke="#9fc4cc" stroke-width="0.5"/>` +
+        post(-hl + 5) +
+        post(hl - 5) +
+        (o.length > 150 ? post(0) : "") +
+        `</g>`,
+    );
+  }
+
+  // Türen
+  let entrance: { o: Opening; outside: number } | undefined;
+  for (const { door, o } of doors) {
+    const probe = (s: number) => ({
+      x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 6),
+      y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 6),
+    });
+    const target = rooms.find((r) => r.id === door.swingInto);
+    let side = 1;
+    if (target) {
+      if (inPolygon(probe(-1), target.polygon)) side = -1;
+      else if (!inPolygon(probe(1), target.polygon)) {
+        side =
+          distToPolygon(probe(1), target.polygon) <= distToPolygon(probe(-1), target.polygon)
+            ? 1
+            : -1;
+      }
+    } else if (!geo.roomAt(probe(1)) && geo.roomAt(probe(-1))) {
+      side = -1;
+    }
+    // Ausrichtung der Öffnung kann gegenüber a→b gedreht sein: Anschlag über die Nähe bestimmen.
+    const end = (s: number) => ({ x: o.c.x + o.d.x * s * (o.length / 2), y: o.c.y + o.d.y * s * (o.length / 2) });
+    const hingeRef = door.hinge === "a" ? door.a : door.b;
+    const hs =
+      Math.hypot(end(1).x - hingeRef.x, end(1).y - hingeRef.y) <
+      Math.hypot(end(-1).x - hingeRef.x, end(-1).y - hingeRef.y)
+        ? 1
+        : -1;
+    const face = (p: Point) => ({
+      x: p.x + o.nrm.x * side * (o.thickness / 2),
+      y: p.y + o.nrm.y * side * (o.thickness / 2),
+    });
+    const hinge = face(end(hs));
+    const jamb = face(end(-hs));
+    const tip = {
+      x: hinge.x + o.nrm.x * side * o.length,
+      y: hinge.y + o.nrm.y * side * o.length,
+    };
+    // Drehrichtung des Bogens von der Blattspitze zum gegenüberliegenden Türrand
+    const cross =
+      (tip.x - hinge.x) * (jamb.y - hinge.y) - (tip.y - hinge.y) * (jamb.x - hinge.x);
+    out.push(
+      `<path d="M${n(tip.x)} ${n(tip.y)}A${n(o.length)} ${n(o.length)} 0 0 ${cross > 0 ? 1 : 0} ${n(jamb.x)} ${n(jamb.y)}" fill="none" stroke="#6d6a66" stroke-width="1.3" stroke-dasharray="3 4"/>` +
+        `<line x1="${n(hinge.x)}" y1="${n(hinge.y)}" x2="${n(tip.x)}" y2="${n(tip.y)}" stroke="#6d6a66" stroke-width="1.3" stroke-dasharray="3 4"/>`,
+    );
+    if (door.entrance && !entrance) entrance = { o, outside: -side };
+  }
+
+  // Raumnamen
+  const fs = u * 1.75;
+  for (const r of rooms) {
+    if (!r.name.trim()) continue;
+    const p = inPolygon(r.label, r.polygon) ? r.label : centroid(r.polygon);
+    out.push(
+      `<text x="${n(p.x)}" y="${n(p.y)}" font-size="${n(fs)}" font-weight="500" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#ffffff" stroke-opacity="0.55" stroke-width="${n(fs * 0.22)}" stroke-linejoin="round">${esc(r.name)}</text>`,
+    );
+  }
+
+  // Eingangspfeil
+  if (entrance) {
+    const { o, outside } = entrance;
+    const s = u * 2;
+    const dist = o.thickness / 2 + s * 1.15;
+    const cx = o.c.x + o.nrm.x * outside * dist;
+    const cy = o.c.y + o.nrm.y * outside * dist;
+    // Pfeil zeigt in die Wohnung, also entgegen der Außenrichtung
+    const ang = (Math.atan2(-o.nrm.y * outside, -o.nrm.x * outside) * 180) / Math.PI + 90;
+    out.push(
+      `<path transform="translate(${n(cx)} ${n(cy)}) rotate(${n(ang)}) scale(${n(s)})" d="M0 -1L1 0V1L0 0.3L-1 1V0Z" fill="${accent}"/>`,
+    );
+  }
+
+  // Überschrift und Hinweis
+  if (plan.title.trim()) {
+    out.push(
+      `<text x="${n(vx + u * 2.2)}" y="${n(vy + u * 10)}" font-size="${n(u * 2.3)}" font-weight="700" fill="#3a3a3a">${esc(plan.title)}</text>`,
+    );
+  }
+  if (note) {
+    out.push(
+      `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end">${esc(note)}</text>`,
+    );
+  }
+  out.push(`</svg>`);
+  return out.join("\n");
+}

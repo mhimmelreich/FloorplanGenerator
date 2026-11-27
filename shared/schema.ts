@@ -1,0 +1,110 @@
+import { z } from "zod";
+
+/**
+ * Datenmodell eines Grundrisses. Alle Maße in Zentimetern.
+ * Ursprung oben links, x nach rechts, y nach unten.
+ */
+
+export const Point = z.object({ x: z.number(), y: z.number() });
+
+export const ROOM_TYPES = [
+  "living",
+  "bedroom",
+  "kids",
+  "kitchen",
+  "bath",
+  "wc",
+  "hallway",
+  "storage",
+  "balcony",
+  "other",
+] as const;
+
+export const FURNITURE_TYPES = [
+  "bed_double",
+  "bed_single",
+  "nightstand",
+  "wardrobe",
+  "sofa",
+  "armchair",
+  "coffee_table",
+  "dining_table",
+  "chair",
+  "desk",
+  "shelf",
+  "tv_unit",
+  "kitchen_counter",
+  "stove",
+  "sink",
+  "fridge",
+  "bathtub",
+  "shower",
+  "toilet",
+  "washbasin",
+  "washing_machine",
+  "plant",
+  "balcony_table",
+  "balcony_chair",
+  "flower_box",
+  "shaft",
+] as const;
+
+export const Room = z.object({
+  id: z.string().describe("Eindeutige Kennung, z. B. 'r1'"),
+  name: z.string().describe("Beschriftung wie im Plan, z. B. 'Wohnen', 'Küche', 'Bad'"),
+  type: z.enum(ROOM_TYPES),
+  polygon: z
+    .array(Point)
+    .describe("Lichte Innenkontur des Raums (ohne Wände), Eckpunkte im Uhrzeigersinn"),
+  label: Point.describe("Position der Beschriftung, möglichst auf freier Bodenfläche"),
+});
+
+export const Door = z.object({
+  a: Point.describe("Erster Rand der Türöffnung, auf der Wandachse"),
+  b: Point.describe("Zweiter Rand der Türöffnung, auf der Wandachse"),
+  hinge: z.enum(["a", "b"]).describe("An welchem Rand das Türblatt angeschlagen ist"),
+  swingInto: z.string().describe("id des Raums, in den die Tür aufschlägt"),
+  entrance: z.boolean().describe("true für die Wohnungs- bzw. Hauseingangstür"),
+});
+
+export const Window = z.object({
+  a: Point.describe("Erster Rand der Fensteröffnung, auf der Wandachse"),
+  b: Point.describe("Zweiter Rand der Fensteröffnung, auf der Wandachse"),
+});
+
+export const Passage = z.object({
+  a: Point,
+  b: Point,
+});
+
+export const Furniture = z.object({
+  type: z.enum(FURNITURE_TYPES),
+  x: z.number().describe("Mittelpunkt x"),
+  y: z.number().describe("Mittelpunkt y"),
+  w: z.number().describe("Breite vor der Drehung"),
+  h: z.number().describe("Tiefe vor der Drehung"),
+  rotation: z
+    .number()
+    .describe("Drehung im Uhrzeigersinn in Grad: 0, 90, 180 oder 270"),
+});
+
+export const FloorPlan = z.object({
+  title: z.string().describe("Überschrift, z. B. 'Erdgeschoss'. Leer, wenn unbekannt."),
+  rooms: z.array(Room),
+  doors: z.array(Door),
+  windows: z.array(Window),
+  passages: z
+    .array(Passage)
+    .describe("Wandöffnungen ohne Tür zwischen zwei Räumen"),
+  furniture: z.array(Furniture),
+});
+
+export type Point = z.infer<typeof Point>;
+export type Room = z.infer<typeof Room>;
+export type Door = z.infer<typeof Door>;
+export type Window = z.infer<typeof Window>;
+export type Passage = z.infer<typeof Passage>;
+export type Furniture = z.infer<typeof Furniture>;
+export type FloorPlan = z.infer<typeof FloorPlan>;
+export type RoomType = (typeof ROOM_TYPES)[number];
+export type FurnitureType = (typeof FURNITURE_TYPES)[number];
