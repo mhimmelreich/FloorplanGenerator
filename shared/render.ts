@@ -13,7 +13,34 @@ export interface RenderOptions {
   /** Im Editor ausgewähltes Element, wird hervorgehoben. */
   selected?: Selection;
   /** Hilfslinie des Editors beim Ziehen einer Mauer. */
-  guide?: { a: Point; b: Point; remove: boolean };
+  guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
+}
+
+/** Griffe eines ausgewählten Möbels: acht zum Skalieren, einer zum Drehen. `u` ist 1 % der Seitenbreite. */
+export interface Handle {
+  kind: "scale" | "rotate";
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+}
+
+export function furnitureHandles(
+  f: { x: number; y: number; w: number; h: number; rotation: number },
+  u: number,
+): Handle[] {
+  const rad = (f.rotation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const at = (lx: number, ly: number) => ({ x: f.x + lx * cos - ly * sin, y: f.y + lx * sin + ly * cos });
+  const list: Handle[] = [];
+  for (const sy of [-1, 0, 1]) {
+    for (const sx of [-1, 0, 1]) {
+      if (sx || sy) list.push({ kind: "scale", sx, sy, ...at((sx * f.w) / 2, (sy * f.h) / 2) });
+    }
+  }
+  list.push({ kind: "rotate", sx: 0, sy: -1, ...at(0, -f.h / 2 - u * 2.2) });
+  return list;
 }
 
 export interface Selection {
@@ -188,6 +215,71 @@ const FLOOR_DEFS = `
 </filter>`;
 
 // ---------- Rendering ----------
+
+/** Wandabfragen für den Editor */
+export function wallProbe(plan: FloorPlan, wallThickness = 30) {
+  const geo = new Geometry(plan, wallThickness);
+  const isWall = (p: Point) => geo.isWall(p);
+  return {
+    isWall,
+    /**
+     * Misst an der angeklickten Stelle Dicke und Richtung der Wand: Die Dicke ist die kürzeste
+     * Strecke quer durch die Wand, die Wand verläuft senkrecht dazu.
+     */
+    measure(p: Point): { thickness: number; angle: number } | undefined {
+      if (!isWall(p)) return undefined;
+      const extent = (deg: number) => {
+        const rad = (deg * Math.PI) / 180;
+        const d = { x: Math.cos(rad), y: Math.sin(rad) };
+        let lo = 0;
+        let hi = 0;
+        while (lo > -150 && isWall({ x: p.x + d.x * (lo - 0.5), y: p.y + d.y * (lo - 0.5) })) lo -= 0.5;
+        while (hi < 150 && isWall({ x: p.x + d.x * (hi + 0.5), y: p.y + d.y * (hi + 0.5) })) hi += 0.5;
+        return hi - lo;
+      };
+      let best = Infinity;
+      const all: number[] = [];
+      for (let deg = 0; deg < 180; deg += 3) {
+        all.push(extent(deg));
+        best = Math.min(best, all[all.length - 1]);
+      }
+      if (best >= 140) return undefined;
+      // Mitte des flachen Minimums bestimmen (Kreismittel über den doppelten Winkel)
+      let sx = 0;
+      let sy = 0;
+      all.forEach((e, i) => {
+        if (e <= best * 1.02 + 0.5) {
+          sx += Math.cos((i * 6 * Math.PI) / 180);
+          sy += Math.sin((i * 6 * Math.PI) / 180);
+        }
+      });
+      const across = ((Math.atan2(sy, sx) * 180) / Math.PI / 2 + 180) % 180;
+      let angle = (across + 90) % 180;
+      // Fast achsparallele Wände exakt ausrichten
+      for (const exact of [0, 90, 180]) if (Math.abs(angle - exact) <= 4) angle = exact % 180;
+      return { thickness: Math.round((extent(across) + 0.5) * 2) / 2, angle };
+    },
+  };
+}
+
+/** Kanten, an denen Möbel einrasten: Wandflächen der Räume und beide Seiten eingezogener Mauern. */
+export function snapEdges(plan: FloorPlan): { a: Point; b: Point }[] {
+  const edges: { a: Point; b: Point }[] = [];
+  for (const r of plan.rooms) {
+    if (r.polygon.length < 3) continue;
+    r.polygon.forEach((a, i) => edges.push({ a, b: r.polygon[(i + 1) % r.polygon.length] }));
+  }
+  for (const w of plan.walls) {
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    if (!len) continue;
+    const ox = (-(w.b.y - w.a.y) / len) * (w.thickness / 2);
+    const oy = ((w.b.x - w.a.x) / len) * (w.thickness / 2);
+    for (const s of [1, -1]) {
+      edges.push({ a: { x: w.a.x + ox * s, y: w.a.y + oy * s }, b: { x: w.b.x + ox * s, y: w.b.y + oy * s } });
+    }
+  }
+  return edges;
+}
 
 /** Prüft, ob eine gezogene Linie auf einer Wand liegt (für „Mauer entfernen“). */
 export function liesOnWall(plan: FloorPlan, a: Point, b: Point, wallThickness = 30): boolean {
@@ -431,9 +523,20 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   const sel = options.selected;
   if (sel?.kind === "furniture" && plan.furniture[sel.index]) {
     const f = plan.furniture[sel.index];
+    const hs = furnitureHandles(f, u);
+    const rot = hs[hs.length - 1];
+    const top = hs.find((h) => h.kind === "scale" && h.sx === 0 && h.sy === -1)!;
     out.push(
-      `<rect x="${n(-f.w / 2 - 4)}" y="${n(-f.h / 2 - 4)}" width="${n(f.w + 8)}" height="${n(f.h + 8)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" ${mark}/>`,
+      `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
+      `<line x1="${n(top.x)}" y1="${n(top.y)}" x2="${n(rot.x)}" y2="${n(rot.y)}" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
     );
+    for (const h of hs) {
+      out.push(
+        h.kind === "rotate"
+          ? `<circle cx="${n(h.x)}" cy="${n(h.y)}" r="${n(u * 0.55)}" fill="#2f7fd1" stroke="#fff" stroke-width="${n(u * 0.14)}"/>`
+          : `<rect x="${n(-u * 0.4)}" y="${n(-u * 0.4)}" width="${n(u * 0.8)}" height="${n(u * 0.8)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(f.rotation)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
+      );
+    }
   } else if (sel?.kind === "wall" && plan.walls[sel.index]) {
     const w = plan.walls[sel.index];
     out.push(
@@ -449,14 +552,27 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   }
   if (sel?.kind === "door" && plan.doors[sel.index]) {
     const d = plan.doors[sel.index];
-    const r = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) * 0.75;
-    out.push(`<circle cx="${n((d.a.x + d.b.x) / 2)}" cy="${n((d.a.y + d.b.y) / 2)}" r="${n(r)}" ${mark}/>`);
+    const r = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) * 0.85;
+    out.push(
+      `<circle cx="${n((d.a.x + d.b.x) / 2)}" cy="${n((d.a.y + d.b.y) / 2)}" r="${n(r)}" fill="#2f7fd1" fill-opacity="0.12" stroke="#2f7fd1" stroke-width="${n(u * 0.25)}" stroke-dasharray="${n(u * 0.7)} ${n(u * 0.5)}"/>`,
+    );
   }
   if (options.guide) {
     const g = options.guide;
+    const color = g.remove ? "#d5463d" : "#2f7fd1";
+    const len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
     out.push(
-      `<line x1="${n(g.a.x)}" y1="${n(g.a.y)}" x2="${n(g.b.x)}" y2="${n(g.b.y)}" stroke="${g.remove ? "#d5463d" : "#2f7fd1"}" stroke-opacity="0.7" stroke-width="12"/>`,
+      `<line x1="${n(g.a.x)}" y1="${n(g.a.y)}" x2="${n(g.b.x)}" y2="${n(g.b.y)}" stroke="${color}" stroke-opacity="0.7" stroke-width="${n(g.thickness ?? 12)}"/>`,
     );
+    if (len > 5) {
+      const text = `${Math.round(len)} cm`;
+      const mx = (g.a.x + g.b.x) / 2;
+      const my = (g.a.y + g.b.y) / 2 - (g.thickness ?? 12) / 2 - u * 1.3;
+      out.push(
+        `<rect x="${n(mx - u * 3)}" y="${n(my - u * 1.05)}" width="${n(u * 6)}" height="${n(u * 1.6)}" rx="${n(u * 0.3)}" fill="${color}"/>`,
+        `<text x="${n(mx)}" y="${n(my + u * 0.12)}" font-size="${n(u * 1.1)}" font-weight="600" fill="#fff" text-anchor="middle">${text}</text>`,
+      );
+    }
   }
   out.push(`</svg>`);
   return out.join("\n");

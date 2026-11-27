@@ -50,6 +50,9 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 - Übliche Maße: Ecksofa 270 x 210, Wasserbett 200 x 220, Doppelbett 180 x 200, Einzelbett 90 x 200, Schrank 60 tief, Küchenzeile 60 tief, Herd 60 x 60, Spüle 60 x 90, Badewanne 170 x 75, Dusche 90 x 90, WC 38 x 60, Waschbecken 60 x 48, Stuhl 45 x 45, Sessel 80 x 80, Sofa 200 x 90.
 - Kamine und Installationsschächte (im Plan oft ein kleines Quadrat mit Angabe wie 20/20) gibst du als "shaft" an.
 
+# Lage im Bild
+"imageBox" beschreibt, wo die übertragene Wohnung im Bild liegt (bei zwei Bildern im zweiten, dem Ausschnitt). Nimm das Rechteck, das alle Raumpolygone einschließlich Balkon umschließt: x0 und y0 sind die Bildposition seiner linken oberen Ecke, x1 und y1 die seiner rechten unteren Ecke, jeweils als Anteil der Bildbreite bzw. Bildhöhe zwischen 0 und 1. Damit wird der Originalplan später deckungsgleich über das Ergebnis gelegt.
+
 # Überschrift
 "title" ist die Geschossbezeichnung, falls sie im Bild steht oder in der Nachricht genannt wird (zum Beispiel "Erdgeschoss"), sonst ein leerer Text.
 

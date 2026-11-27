@@ -106,6 +106,11 @@ export const Furniture = z.object({
 
 export const FloorPlan = z.object({
   title: z.string().describe("Überschrift, z. B. 'Erdgeschoss'. Leer, wenn unbekannt."),
+  imageBox: z
+    .object({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() })
+    .describe(
+      "Lage der Wohnung im zuletzt übergebenen Bild, als Anteil von Bildbreite und Bildhöhe (0 bis 1): x0/y0 ist die Bildposition des Punkts mit dem kleinsten x und kleinsten y aller Raumpolygone, x1/y1 die des Punkts mit dem größten x und größten y.",
+    ),
   rooms: z.array(Room),
   doors: z.array(Door),
   windows: z.array(Window),

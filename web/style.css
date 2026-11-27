@@ -44,3 +44,17 @@ button:disabled { opacity: 0.5; cursor: default; }
 .toolbar select { padding: 7px 10px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; color: var(--accent); background: #fff; }
 .graphic { user-select: none; touch-action: none; }
 .cost { margin: 10px 0 0; }
+.graphicwrap { position: relative; overflow: hidden; }
+.trace { position: absolute; pointer-events: none; mix-blend-mode: multiply; max-width: none; }
+.slider { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.slider input { width: 180px; }
+.toolbar.sub { padding: 8px 10px; background: #f3f6fa; border-radius: 8px; }
+.field, .check, .seglabel { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.field input { width: 72px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.seg { display: inline-flex; border: 1px solid var(--accent); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: #fff; color: var(--accent); padding: 6px 10px; font-size: 14px; }
+.seg button + button { border-left: 1px solid var(--accent); }
+.seg button.active { background: var(--accent); color: #fff; }
+.seg button:disabled { opacity: 0.4; }
+.graphic { touch-action: none; user-select: none; }
+[hidden] { display: none !important; }

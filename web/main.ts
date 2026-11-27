@@ -432,6 +432,17 @@ const editor = new Editor(graphic, {
   entrance: $<HTMLButtonElement>("e-entrance"),
   remove: $<HTMLButtonElement>("e-remove"),
   undo: $<HTMLButtonElement>("e-undo"),
+  traceImage: $<HTMLImageElement>("trace"),
+  traceOpacity: $<HTMLInputElement>("trace-opacity"),
+  traceControls: $("tracecontrols"),
+  wallOptions: $("walloptions"),
+  wallThickness: $<HTMLInputElement>("wall-thickness"),
+  wallOrient: [...document.querySelectorAll<HTMLButtonElement>("#wall-orient button")],
+  furnOptions: $("furnoptions"),
+  furnW: $<HTMLInputElement>("f-w"),
+  furnH: $<HTMLInputElement>("f-h"),
+  furnRot: $<HTMLInputElement>("f-rot"),
+  snap: $<HTMLInputElement>("snap"),
 });
 const costLine = $("cost");
 
@@ -442,8 +453,9 @@ interface Cost {
   usd?: number;
 }
 
-function show(plan: FloorPlan, cost?: Cost) {
+function show(plan: FloorPlan, cost?: Cost, image?: string) {
   editor.setPlan(plan);
+  editor.setTrace(image, plan.imageBox);
   costLine.hidden = !cost;
   if (cost) {
     const tokens = `${cost.inputTokens.toLocaleString("de-DE")} Eingabe- und ${cost.outputTokens.toLocaleString("de-DE")} Ausgabe-Token, ${cost.model}`;
@@ -485,11 +497,12 @@ goButton.addEventListener("click", async () => {
   progress();
   const timer = setInterval(progress, 1000);
   try {
+    const prepared = preparedImage();
     const { id } = await readJson(
       await fetch("/api/analyze", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...preparedImage(), title: titleInput.value }),
+        body: JSON.stringify({ ...prepared, title: titleInput.value }),
       }),
     );
     let misses = 0;
@@ -508,7 +521,7 @@ goButton.addEventListener("click", async () => {
         continue;
       }
       if (job.status === "done") {
-        show(FloorPlan.parse(job.plan), job.cost);
+        show(FloorPlan.parse(job.plan), job.cost, prepared.image);
         break;
       }
       if (job.status === "error") throw new Error(job.error ?? "Die Analyse ist fehlgeschlagen.");
