@@ -85,7 +85,7 @@ export function groupFrame(items: Box[], rotation: number): Box {
 }
 
 export interface Selection {
-  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext";
+  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text";
   index: number;
 }
 
@@ -417,7 +417,7 @@ export function liesOnWall(plan: FloorPlan, a: Point, b: Point, wallThickness = 
 
 export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string {
   const t = options.wallThickness ?? 30;
-  const note = options.note ?? "Exposéplan, nicht maßstäblich";
+  const note = plan.note ?? options.note ?? "Exposéplan, nicht maßstäblich";
   const accent = options.accent ?? "#d5463d";
   const widthPx = options.widthPx ?? 2480;
   const geo = new Geometry(plan, t);
@@ -639,14 +639,21 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   // Überschrift und Hinweis
   if (plan.title.trim()) {
     out.push(
-      `<text x="${n(vx + u * 2.2)}" y="${n(vy + u * 10)}" font-size="${n(u * 2.3)}" font-weight="700" fill="#3a3a3a">${esc(plan.title)}</text>`,
+      `<text x="${n(vx + u * 2.2)}" y="${n(vy + u * 10)}" font-size="${n(u * 2.3)}" font-weight="700" fill="#3a3a3a" data-edit="title">${esc(plan.title)}</text>`,
     );
   }
   if (note) {
     out.push(
-      `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end">${esc(note)}</text>`,
+      `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end" data-edit="note">${esc(note)}</text>`,
     );
   }
+  // Frei platzierte Texte
+  (plan.texts ?? []).forEach((t, i) => {
+    const picked = options.selected?.kind === "text" && options.selected.index === i;
+    out.push(
+      `<text data-edit="text" data-index="${i}" x="${n(t.x)}" y="${n(t.y)}" font-size="${n(t.size)}" font-weight="500" fill="${esc(t.color)}" text-anchor="middle" dominant-baseline="central" style="cursor:move"${picked ? ` text-decoration="underline"` : ""}>${esc(t.text)}</text>`,
+    );
+  });
   if (options.dimensions) {
     // Maße wie auf Bauplänen: unter einem Meter in cm, darüber in m
     const fmt = (v: number) => {

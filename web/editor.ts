@@ -237,6 +237,57 @@ export class Editor {
       this.render();
     });
     ui.dimensions.addEventListener("change", () => this.render());
+    // Texte: Titel, Hinweis, Raumnamen und freie Texte
+    const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+    const edit = (change: (plan: FloorPlan) => void) => {
+      if (!this.plan) return;
+      this.remember();
+      change(this.plan);
+      this.render();
+    };
+    el<HTMLInputElement>("p-title").addEventListener("input", (e) => edit((plan) => (plan.title = (e.target as HTMLInputElement).value)));
+    el<HTMLInputElement>("p-note").addEventListener("input", (e) => edit((plan) => (plan.note = (e.target as HTMLInputElement).value)));
+    el<HTMLInputElement>("t-text").addEventListener("input", (e) => {
+      const value = (e.target as HTMLInputElement).value;
+      const sel = this.selected;
+      edit((plan) => {
+        if (sel?.kind === "label") this.labelRoom(sel.index).name = value;
+        else if (sel?.kind === "text" && plan.texts?.[sel.index]) plan.texts[sel.index].text = value;
+      });
+    });
+    el<HTMLInputElement>("t-size").addEventListener("change", (e) => {
+      const sel = this.selected;
+      const value = Math.max(5, Math.min(400, Number((e.target as HTMLInputElement).value) || 30));
+      if (sel?.kind === "text") edit((plan) => (plan.texts![sel.index].size = value));
+    });
+    el<HTMLInputElement>("t-color").addEventListener("change", (e) => {
+      const sel = this.selected;
+      if (sel?.kind === "text") edit((plan) => (plan.texts![sel.index].color = (e.target as HTMLInputElement).value));
+    });
+    el("add-text").addEventListener("click", () => {
+      if (!this.plan) return;
+      this.setTool("select");
+      const view = { x: this.base.x + this.zoom.x, y: this.base.y + this.zoom.y, w: this.base.w / this.zoom.k, h: this.base.h / this.zoom.k };
+      edit((plan) => {
+        plan.texts = [...(plan.texts ?? []), { text: "Text", x: Math.round(view.x + view.w / 2), y: Math.round(view.y + view.h / 2), size: Math.round(this.unit() * 1.75), color: "#3a3a3a" }];
+      });
+      this.multi = [];
+      this.selected = { kind: "text", index: this.plan.texts!.length - 1 };
+      this.render();
+      const input = el<HTMLInputElement>("t-text");
+      setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 50);
+    });
+    container.addEventListener("dblclick", (event) => {
+      const target = (event.target as Element).closest?.("[data-edit]");
+      const id = target?.getAttribute("data-edit") === "title" ? "p-title" : target?.getAttribute("data-edit") === "note" ? "p-note" : this.selected?.kind === "label" || this.selected?.kind === "text" ? "t-text" : "";
+      if (!id) return;
+      const input = el<HTMLInputElement>(id);
+      input.focus();
+      input.select();
+    });
     ui.flueSize.addEventListener("change", () => {
       const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
       if (!f || f.type !== "shaft") return;
@@ -524,6 +575,17 @@ export class Editor {
       this.ui.flueOptions.hidden = f?.type !== "shaft";
       if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(f.flues ?? 0);
       if (f?.type === "shaft" && document.activeElement !== this.ui.flueSize) this.ui.flueSize.value = String(f.flueSize ?? 0);
+      const textKind = kind === "label" || kind === "text";
+      const active = document.activeElement;
+      const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
+      byId("textoptions").hidden = !textKind;
+      byId("t-style").hidden = kind !== "text";
+      const freeText = kind === "text" ? this.plan.texts?.[this.selected!.index] : undefined;
+      if (textKind && active !== byId("t-text")) byId("t-text").value = freeText?.text ?? (kind === "label" ? this.labelRoom(this.selected!.index).name : "");
+      if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
+      if (freeText && active !== byId("t-color")) byId("t-color").value = /^#[0-9a-f]{6}$/i.test(freeText.color) ? freeText.color : "#3a3a3a";
+      if (active !== byId("p-title")) byId("p-title").value = this.plan.title;
+      if (active !== byId("p-note")) byId("p-note").value = this.plan.note ?? "Exposéplan, nicht maßstäblich";
       // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
       const section = document.getElementById("selsection");
       if (section) {
@@ -537,7 +599,9 @@ export class Editor {
               : kind === "wall"
                 ? ["Mauer", "Ziehen verschiebt die Mauer, die Dicke steht oben unter Werkzeug. Entf löscht sie."]
                 : kind === "label"
-                  ? ["Raumname", "Ziehen verschiebt den Raumnamen."]
+                  ? ["Raumname", "Ziehen verschiebt den Raumnamen, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld."]
+                  : kind === "text"
+                    ? ["Text", "Ziehen verschiebt den Text. Inhalt, Größe und Farbe stehen in den Feldern. Entf löscht ihn."]
                   : kind === "door"
                     ? ["Tür", "Entlang der Wand oder auf eine andere Wand ziehen, die alte Öffnung schließt sich. Die Griffe an den Rändern ändern die Breite."]
                     : kind === "window"
@@ -824,6 +888,16 @@ export class Editor {
       this.placeTrace();
       return;
     }
+    const hitText = this.tool === "select" && (event.target as Element).closest?.('[data-edit="text"]');
+    if (hitText) {
+      const index = Number(hitText.getAttribute("data-index"));
+      const t = this.plan!.texts![index];
+      this.multi = [];
+      this.selected = { kind: "text", index };
+      this.drag = { start: p, origin: { x: t.x, y: t.y }, moved: false };
+      this.render();
+      return;
+    }
     const hitBanner = this.tool === "select" && this.plan!.banner && (event.target as Element).closest?.("[data-bannertext],[data-banner]");
     if (hitBanner) {
       const banner = this.plan!.banner!;
@@ -966,6 +1040,13 @@ export class Editor {
         this.remember();
         this.drag.moved = true;
         this.drag.edges = snapEdges(this.plan!);
+      }
+      if (this.selected.kind === "text") {
+        const t = this.plan!.texts![this.selected.index];
+        t.x = Math.round(this.drag.origin.x + dx);
+        t.y = Math.round(this.drag.origin.y + dy);
+        this.render();
+        return;
       }
       const banner = this.plan!.banner;
       if (banner && this.selected.kind === "bannertext") {
@@ -1293,7 +1374,8 @@ export class Editor {
     const sel = this.selected;
     if (!sel || !this.plan || sel.kind === "label") return;
     this.remember();
-    if (sel.kind === "banner") delete this.plan.banner;
+    if (sel.kind === "text") this.plan.texts?.splice(sel.index, 1);
+    else if (sel.kind === "banner") delete this.plan.banner;
     else if (sel.kind === "bannertext") this.plan.banner?.texts.splice(sel.index, 1);
     else if (sel.kind === "furniture" && this.multi.length > 1) {
       for (const i of [...this.multi].sort((a, b) => b - a)) this.plan.furniture.splice(i, 1);

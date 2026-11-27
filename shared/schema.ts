@@ -144,6 +144,12 @@ export const Banner = z.object({
 export type Banner = z.infer<typeof Banner>;
 
 export const FloorPlan = z.object({
+  /** Nur im Editor: Hinweis unten rechts. Fehlt er, gilt der Standardtext. */
+  note: z.string().optional(),
+  /** Nur im Editor: frei platzierte Texte, Lage und Größe in cm */
+  texts: z
+    .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string() }))
+    .optional(),
   /** Nur im Editor: optionaler Banner */
   banner: Banner.optional(),
   title: z.string().describe("Überschrift, z. B. 'Erdgeschoss'. Leer, wenn unbekannt."),
@@ -220,4 +226,4 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true }).extend({ furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true })) });
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true }).extend({ furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true })) });

@@ -81,6 +81,7 @@
             <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten <span class="info" tabindex="0" data-tip="Die neue Mauer rastet waagerecht, senkrecht oder parallel zur zuletzt angeklickten Wand ein. Umschalt zieht frei.">i</span></label>
           </div>
           <select id="add" class="full"><option value="">Möbel hinzufügen …</option></select>
+          <button id="add-text" class="secondary full" type="button">Text hinzufügen</button>
         </section>
 
         <section id="selsection" class="sec" hidden>
@@ -91,6 +92,11 @@
             <button id="e-swing" class="secondary" type="button">Aufschlag wechseln</button>
             <button id="e-entrance" class="secondary" type="button">Als Haustür festlegen</button>
             <button id="e-remove" class="secondary" type="button">Löschen</button>
+          </div>
+          <div id="textoptions" class="toolbar sub" hidden>
+            <label class="field">Text <input id="t-text" type="text" class="wide" /></label>
+            <label id="t-style" class="field">Größe <input id="t-size" type="number" min="5" max="400" step="1" /> cm
+              <input id="t-color" type="color" title="Farbe" /></label>
           </div>
           <div id="dooroptions" class="toolbar sub" hidden>
             <label class="field">Breite <input id="d-w" type="number" min="40" max="400" step="0.5" /> cm</label>
@@ -125,6 +131,8 @@
 
         <section class="sec">
           <h3>Ansicht</h3>
+          <label class="field stack">Titel <input id="p-title" type="text" class="wide" /></label>
+          <label class="field stack">Hinweis <input id="p-note" type="text" class="wide" /></label>
           <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen <span class="info" tabindex="0" data-tip="Maßketten oben und links und die Fläche unter jedem Raumnamen. Erscheint auch in SVG und PNG.">i</span></label>
           <div id="tracecontrols" class="toolbar" hidden>
             <label class="slider">Pauspapier <span class="info" tabindex="0" data-tip="Der Regler blendet den Originalplan über dem Ergebnis ein. Sitzt er nicht genau, mit „Aufbügeln“ markante Ecken auf dieselbe Ecke im Ergebnis ziehen und dann fixieren.">i</span>
