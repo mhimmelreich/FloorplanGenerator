@@ -276,6 +276,82 @@ export function wallProbe(plan: FloorPlan, wallThickness = 30) {
   };
 }
 
+/** Ein Quader des Wandkörpers in Plankoordinaten (cm), für die 3D-Ansicht */
+export interface WallBlock {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** "wall" volle Höhe, "door" nur der Sturz über der Tür, "window" Brüstung und Sturz */
+  kind: "wall" | "door" | "window";
+}
+
+/**
+ * Zerlegt die Wände in achsparallele Quader. Die Wände sind im Modell nicht einzeln gespeichert,
+ * deshalb wird die Fläche gerastert und zu möglichst großen Rechtecken zusammengefasst.
+ */
+export function wallBlocks(plan: FloorPlan, wallThickness = 30, cell = 2.5): WallBlock[] {
+  const geo = new Geometry(plan, wallThickness);
+  const pts = geo.indoor.flatMap((r) => r.polygon);
+  if (!pts.length) return [];
+  const minX = Math.min(...pts.map((p) => p.x)) - wallThickness - cell;
+  const minY = Math.min(...pts.map((p) => p.y)) - wallThickness - cell;
+  const cols = Math.ceil((Math.max(...pts.map((p) => p.x)) + wallThickness + cell - minX) / cell);
+  const rows = Math.ceil((Math.max(...pts.map((p) => p.y)) + wallThickness + cell - minY) / cell);
+  const fit = (list: { a: Point; b: Point }[], code: number) =>
+    list.flatMap((o) => {
+      const f = geo.fitOpening(o.a, o.b);
+      return f ? [{ ...f, code }] : [];
+    });
+  // 1 Wand, 2 Tür, 3 Fenster, 0 frei (auch Durchgänge)
+  const openings = [...fit(plan.passages, 0), ...fit(plan.doors, 2), ...fit(plan.windows, 3)];
+  const grid = new Uint8Array(cols * rows);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const p = { x: minX + (i + 0.5) * cell, y: minY + (j + 0.5) * cell };
+      if (!geo.isWall(p)) continue;
+      let code = 1;
+      for (const o of openings) {
+        const dx = p.x - o.c.x;
+        const dy = p.y - o.c.y;
+        if (Math.abs(dx * o.d.x + dy * o.d.y) <= o.length / 2 && Math.abs(dx * o.nrm.x + dy * o.nrm.y) <= o.thickness / 2 + cell) {
+          code = o.code;
+          break;
+        }
+      }
+      grid[j * cols + i] = code;
+    }
+  }
+  // Läufe je Zeile bilden und gleiche Läufe aufeinanderfolgender Zeilen verschmelzen
+  const kinds = ["", "wall", "door", "window"] as const;
+  const blocks: WallBlock[] = [];
+  let open = new Map<string, WallBlock>();
+  for (let j = 0; j < rows; j++) {
+    const next = new Map<string, WallBlock>();
+    let i = 0;
+    while (i < cols) {
+      const code = grid[j * cols + i];
+      let end = i;
+      while (end < cols && grid[j * cols + end] === code) end++;
+      if (code) {
+        const key = `${i}:${end}:${code}`;
+        const above = open.get(key);
+        if (above) {
+          above.h += cell;
+          next.set(key, above);
+        } else {
+          const block: WallBlock = { x: minX + i * cell, y: minY + j * cell, w: (end - i) * cell, h: cell, kind: kinds[code] as WallBlock["kind"] };
+          blocks.push(block);
+          next.set(key, block);
+        }
+      }
+      i = end;
+    }
+    open = next;
+  }
+  return blocks;
+}
+
 /** Kanten, an denen Möbel einrasten: Wandflächen der Räume und beide Seiten eingezogener Mauern. */
 export function snapEdges(plan: FloorPlan): { a: Point; b: Point }[] {
   const edges: { a: Point; b: Point }[] = [];

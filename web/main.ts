@@ -50,7 +50,8 @@ const HINTS: Record<Mode, string> = {
 
 // ---------- Karteireiter ----------
 
-let tab: "source" | "result" = "source";
+let tab: "source" | "result" | "3d" = "source";
+let view3d: import("./view3d.ts").View3D | undefined;
 let hasResult = false;
 const tabs = $("tabs");
 const tabButtons = [...tabs.querySelectorAll<HTMLButtonElement>("button[data-view]")];
@@ -62,12 +63,35 @@ function updateView() {
   upload.hidden = showResult || !!page;
   source.hidden = showResult || !page;
   result.hidden = !showResult;
-  document.body.classList.toggle("wide", showResult);
+  const show3d = tab === "3d" && hasResult;
+  if (show3d) {
+    upload.hidden = true;
+    source.hidden = true;
+  }
+  $("view3d").hidden = !show3d;
+  document.body.classList.toggle("wide", showResult || show3d);
+  const active = show3d ? "3d" : showResult ? "result" : "source";
   for (const button of tabButtons) {
-    button.classList.toggle("active", (button.dataset.view === "result") === showResult);
-    if (button.dataset.view === "result") button.disabled = !hasResult;
+    button.classList.toggle("active", button.dataset.view === active);
+    if (button.dataset.view !== "source") button.disabled = !hasResult;
   }
   if (showResult) editor.refresh();
+  if (show3d) void open3d();
+  else view3d?.stop();
+}
+
+/** Lädt die 3D-Ansicht erst bei Bedarf und zeigt den aktuellen Bearbeitungsstand. */
+async function open3d() {
+  const plan = editor.currentPlan();
+  if (!plan) return;
+  try {
+    view3d ??= new (await import("./view3d.ts")).View3D($("stage3d"));
+    view3d.setPlan(plan);
+    if (tab === "3d") view3d.start();
+  } catch (error) {
+    console.error(error);
+    setStatus("Die 3D-Ansicht konnte nicht gestartet werden. Der Browser unterstützt vermutlich kein WebGL.", true);
+  }
 }
 
 function setStatus(text: string, error = false) {

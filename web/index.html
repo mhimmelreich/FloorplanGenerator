@@ -16,6 +16,7 @@
       <nav id="tabs" class="tabs" hidden>
         <button type="button" data-view="source">Originalplan</button>
         <button type="button" data-view="result">Ergebnis</button>
+        <button type="button" data-view="3d">3D</button>
       </nav>
 
       <section id="upload" class="card">
@@ -126,6 +127,10 @@
           <div id="walltip" class="walltip" hidden></div>
           <button id="zoom-reset" class="zoomreset" type="button" hidden></button>
         </div>
+      </section>
+      <section id="view3d" class="card view3d" hidden>
+        <div id="stage3d" class="stage3d"></div>
+        <p class="minihint">Ziehen dreht die Ansicht, Mausrad zoomt, rechte Maustaste verschiebt. Die Ansicht zeigt immer den aktuellen Stand des Ergebnisses.</p>
       </section>
     </main>
     <script type="module" src="./main.ts"></script>
