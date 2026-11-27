@@ -171,7 +171,21 @@ class Geometry {
   isWall(p: Point): boolean {
     if (this.plan.walls.some((w) => distToSegment(p, w.a, w.b) <= w.thickness / 2)) return true;
     if (this.roomAt(p, this.indoor)) return false;
-    return this.indoor.some((r) => distToPolygon(p, r.polygon) <= this.t);
+    if (this.indoor.some((r) => distToPolygon(p, r.polygon) <= this.t)) return true;
+    // Außenecken sind eckig wie in der Zeichnung, nicht rund: Der Punkt liegt nahe der Ecke und
+    // höchstens eine Wandstärke neben beiden anliegenden Wandlinien.
+    const line = (a: Point, b: Point) => {
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / l;
+    };
+    return this.indoor.some((r) =>
+      r.polygon.some((v, i) => {
+        if (Math.hypot(p.x - v.x, p.y - v.y) > this.t * 1.45) return false;
+        const prev = r.polygon[(i + r.polygon.length - 1) % r.polygon.length];
+        const next = r.polygon[(i + 1) % r.polygon.length];
+        return line(prev, v) <= this.t && line(v, next) <= this.t;
+      }),
+    );
   }
 
   /**
