@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { FloorPlan } from "../shared/schema.ts";
 import { wallBlocks } from "../shared/render.ts";
 
@@ -29,6 +30,20 @@ const STEEL = mat(0xb8bcc0, { roughness: 0.4, metalness: 0.4 });
 const GREEN = mat(0x4e9a3d);
 const RED = mat(0xd5463d);
 const GREY = mat(0x8a8c8e);
+const WOOD_DARK = mat(0x7a5632);
+const FABRIC_DARK = mat(0x8e96a3, { roughness: 1 });
+const LINEN = mat(0xd9d2c4, { roughness: 1 });
+const STONE = mat(0x55585c, { roughness: 0.55 });
+const CHROME = mat(0xd9dde0, { roughness: 0.25, metalness: 0.8 });
+const GAP = mat(0x3d3d3d);
+const SCREEN = mat(0x15171a, { roughness: 0.2, metalness: 0.3 });
+const GLOW = mat(0x7a2a22, { roughness: 0.4 });
+const SINK_DARK = mat(0x8d9296, { roughness: 0.3, metalness: 0.6 });
+const SINK_LIGHT = mat(0xe3e6e8, { roughness: 0.3 });
+const WATER = new THREE.MeshStandardMaterial({ color: 0xa9d6e2, transparent: true, opacity: 0.55, roughness: 0.1 });
+const GLASS = new THREE.MeshStandardMaterial({ color: 0xbfe2ea, transparent: true, opacity: 0.25, roughness: 0.05 });
+const POT = mat(0x9a6b4a);
+const SOIL = mat(0x4a3a2c);
 const WALL = mat(0xe9e6e1);
 const WALL_TOP = mat(0xa39b9c);
 
@@ -168,62 +183,142 @@ export class View3D {
     this.controls.update();
   }
 
-  /** Ein Möbel als einfacher Körper. Lokal liegt die Wandseite bei -z (im Plan oben). */
+  /** Ein Möbel aus mehreren Körpern. Lokal liegt die Wandseite bei -z (im Plan oben), die Front bei +z. */
   private furniture(f: Furniture, model: THREE.Group) {
     const g = new THREE.Group();
     g.position.set(f.x * M, 0, f.y * M);
     g.rotation.y = (-f.rotation * Math.PI) / 180;
     model.add(g);
     const { w, h } = f;
+    const add = (mesh: THREE.Mesh, shadow = true) => {
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+    /** Quader: x, y = linke obere Ecke im Plan, z0 bis z1 = Höhe über dem Boden (alles in cm) */
     const part = (x: number, y: number, bw: number, bh: number, z0: number, z1: number, material: THREE.Material) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(bw * M, (z1 - z0) * M, bh * M), material);
       mesh.position.set((x + bw / 2) * M, ((z0 + z1) / 2) * M, (y + bh / 2) * M);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      g.add(mesh);
+      return add(mesh);
+    };
+    /** Quader mit runden Kanten, für Polster und Keramik */
+    const soft = (x: number, y: number, bw: number, bh: number, z0: number, z1: number, material: THREE.Material, r = 4) => {
+      const radius = Math.max(0.5, Math.min(r, bw / 2, bh / 2, (z1 - z0) / 2)) * M;
+      const mesh = new THREE.Mesh(new RoundedBoxGeometry(bw * M, (z1 - z0) * M, bh * M, 3, radius), material);
+      mesh.position.set((x + bw / 2) * M, ((z0 + z1) / 2) * M, (y + bh / 2) * M);
+      return add(mesh);
+    };
+    /** Stehender Zylinder um (cx, cy); sx/sy strecken ihn zur Ellipse */
+    const cyl = (cx: number, cy: number, r: number, z0: number, z1: number, material: THREE.Material, r2 = r, sx = 1, sy = 1) => {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r * M, r2 * M, (z1 - z0) * M, 24), material);
+      mesh.position.set(cx * M, ((z0 + z1) / 2) * M, cy * M);
+      mesh.scale.set(sx, 1, sy);
+      return add(mesh);
+    };
+    /** Stab zwischen zwei Punkten (x, y, z in cm) */
+    const beam = (a: [number, number, number], b: [number, number, number], r: number, material: THREE.Material) => {
+      const from = new THREE.Vector3(a[0] * M, a[2] * M, a[1] * M);
+      const to = new THREE.Vector3(b[0] * M, b[2] * M, b[1] * M);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r * M, r * M, from.distanceTo(to), 12), material);
+      mesh.position.copy(from).add(to).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+      return add(mesh);
+    };
+    /** Prisma über einem Vieleck im Plan */
+    const prism = (points: [number, number][], z0: number, z1: number, material: THREE.Material) => {
+      const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * M, y * M)));
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: (z1 - z0) * M, bevelEnabled: false });
+      geometry.rotateX(Math.PI / 2);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.y = z1 * M;
+      return add(mesh);
     };
     const whole = (z0: number, z1: number, material: THREE.Material) => part(-w / 2, -h / 2, w, h, z0, z1, material);
+    const legs = (height: number, material: THREE.Material, inset = 5, r = 2.2) => {
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cyl(sx * (w / 2 - inset), sy * (h / 2 - inset), r, 0, height, material, r * 0.8);
+    };
     const tableLike = (height: number, material: THREE.Material) => {
-      part(-w / 2, -h / 2, w, h, height - 4, height, material);
-      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        part(sx * (w / 2 - 5) - 2.5, sy * (h / 2 - 5) - 2.5, 5, 5, 0, height - 4, material);
+      soft(-w / 2, -h / 2, w, h, height - 4, height, material, 1.2);
+      part(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, height - 10, height - 4, WOOD_DARK);
+      legs(height - 4, WOOD_DARK, 7, 2.6);
+    };
+    /** Fronten eines Schranks: Fugen und Griffe auf der Vorderseite */
+    const fronts = (z0: number, z1: number, doorWidth: number, handle: "bar" | "knob" = "bar") => {
+      const count = Math.max(1, Math.round(w / doorWidth));
+      for (let i = 1; i < count; i++) part(-w / 2 + (i * w) / count - 0.3, h / 2 - 0.4, 0.6, 0.6, z0 + 1, z1 - 1, GAP);
+      for (let i = 0; i < count; i++) {
+        const cx = -w / 2 + ((i + 0.5) * w) / count;
+        const hx = count > 1 ? cx + ((i % 2 ? -1 : 1) * w) / count / 2 - (i % 2 ? -4 : 4) : cx;
+        if (handle === "knob") cyl(cx, h / 2 + 1, 1.3, (z0 + z1) / 2 - 1.3, (z0 + z1) / 2 + 1.3, CHROME);
+        else beam([hx, h / 2 + 1.5, (z0 + z1) / 2 - 8], [hx, h / 2 + 1.5, (z0 + z1) / 2 + 8], 0.6, CHROME);
       }
+    };
+    const faucet = (cx: number, cy: number, z: number, dir: 1 | -1 = 1) => {
+      cyl(cx, cy, 1.3, z, z + 14, CHROME);
+      beam([cx, cy, z + 13], [cx, cy + dir * 11, z + 13], 1, CHROME);
+      beam([cx, cy + dir * 11, z + 13], [cx, cy + dir * 11, z + 10], 0.9, CHROME);
     };
     switch (f.type) {
       case "bed_double":
       case "bed_single":
       case "bed_water": {
-        whole(0, 30, WOOD);
-        part(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 30, 48, WHITE);
-        part(-w / 2, -h / 2, w, 6, 0, 85, WOOD);
+        const frame = f.type === "bed_water" ? FABRIC_DARK : WOOD;
+        part(-w / 2, -h / 2, w, h, 12, 30, frame);
+        legs(12, WOOD_DARK, 6, 3);
+        part(-w / 2, -h / 2 - 1, w, 7, 0, 95, frame);
+        soft(-w / 2 + 4, -h / 2 + 6, w - 8, h - 10, 28, 50, WHITE, 6);
+        // Decke mit Umschlag
+        soft(-w / 2 + 2, -h / 2 + 66, w - 4, h - 68, 44, 54, LINEN, 5);
+        soft(-w / 2 + 2, -h / 2 + 58, w - 4, 16, 47, 56, WHITE, 4);
         const pillows = f.type === "bed_single" ? 1 : 2;
         for (let i = 0; i < pillows; i++) {
           const pw = (w - 16) / pillows - 6;
-          part(-w / 2 + 11 + i * (pw + 6), -h / 2 + 12, pw, 40, 48, 58, WHITE);
+          soft(-w / 2 + 11 + i * (pw + 6), -h / 2 + 10, pw, 42, 48, 61, WHITE, 6).rotation.x = -0.18;
         }
         break;
       }
       case "sofa":
-      case "armchair":
-        whole(0, 42, FABRIC);
-        part(-w / 2, -h / 2, w, Math.min(22, h * 0.3), 42, 80, FABRIC);
-        part(-w / 2, -h / 2, 14, h, 42, 60, FABRIC);
-        part(w / 2 - 14, -h / 2, 14, h, 42, 60, FABRIC);
+      case "armchair": {
+        const arm = Math.min(16, w * 0.16);
+        const back = Math.min(22, h * 0.28);
+        soft(-w / 2, -h / 2, w, h, 8, 30, FABRIC_DARK, 5);
+        legs(8, WOOD_DARK, 7, 2.2);
+        soft(-w / 2, -h / 2, w, back, 26, 82, FABRIC_DARK, 7);
+        soft(-w / 2, -h / 2, arm, h, 26, 62, FABRIC_DARK, 7);
+        soft(w / 2 - arm, -h / 2, arm, h, 26, 62, FABRIC_DARK, 7);
+        const count = Math.max(1, Math.round((w - 2 * arm) / 75));
+        const cw = (w - 2 * arm) / count;
+        for (let i = 0; i < count; i++) {
+          soft(-w / 2 + arm + i * cw + 1, -h / 2 + back - 2, cw - 2, h - back + 1, 28, 46, FABRIC, 6);
+          soft(-w / 2 + arm + i * cw + 2, -h / 2 + back - 4, cw - 4, 14, 44, 78, FABRIC, 7).rotation.x = -0.14;
+        }
         break;
+      }
       case "sofa_corner": {
         const d = Math.min(95, w * 0.4, h * 0.5);
-        part(-w / 2, -h / 2, w, d, 0, 42, FABRIC);
-        part(w / 2 - d, -h / 2, d, h, 0, 42, FABRIC);
-        part(-w / 2, -h / 2, w, 20, 42, 80, FABRIC);
-        part(w / 2 - 20, -h / 2, 20, h, 42, 80, FABRIC);
+        soft(-w / 2, -h / 2, w, d, 8, 30, FABRIC_DARK, 5);
+        soft(w / 2 - d, -h / 2, d, h, 8, 30, FABRIC_DARK, 5);
+        soft(-w / 2, -h / 2, w, 20, 26, 82, FABRIC_DARK, 7);
+        soft(w / 2 - 20, -h / 2, 20, h, 26, 82, FABRIC_DARK, 7);
+        soft(-w / 2, -h / 2, 16, d, 26, 62, FABRIC_DARK, 7);
+        const across = Math.max(1, Math.round((w - 16 - d) / 80));
+        const cw = (w - 16 - d) / across;
+        for (let i = 0; i < across; i++) soft(-w / 2 + 16 + i * cw + 1, -h / 2 + 18, cw - 2, d - 17, 28, 46, FABRIC, 6);
+        const along = Math.max(1, Math.round((h - 20) / 80));
+        const ch = (h - 20) / along;
+        for (let i = 0; i < along; i++) soft(w / 2 - d + 1, -h / 2 + 20 + i * ch + 1, d - 21, ch - 2, 28, 46, FABRIC, 6);
         break;
       }
       case "chair":
       case "balcony_chair": {
         const m = f.type === "chair" ? RED : GREY;
-        whole(40, 46, m);
-        part(-w / 2, -h / 2, w, 5, 46, 88, m);
-        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) part(sx * (w / 2 - 4) - 2, sy * (h / 2 - 4) - 2, 4, 4, 0, 40, m);
+        const frame = f.type === "chair" ? WOOD_DARK : STEEL;
+        soft(-w / 2, -h / 2, w, h, 42, 48, m, 2.5);
+        soft(-w / 2 + 1, -h / 2, w - 2, 4.5, 56, 90, m, 2);
+        beam([-w / 2 + 4, -h / 2 + 2.5, 40], [-w / 2 + 4, -h / 2 + 2.5, 60], 1.6, frame);
+        beam([w / 2 - 4, -h / 2 + 2.5, 40], [w / 2 - 4, -h / 2 + 2.5, 60], 1.6, frame);
+        legs(42, frame, 4, 1.7);
         break;
       }
       case "dining_table":
@@ -232,68 +327,174 @@ export class View3D {
         break;
       case "coffee_table":
         tableLike(42, WOOD);
+        part(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16, 14, 16, WOOD);
         break;
-      case "balcony_table":
-        tableLike(72, GREY);
+      case "balcony_table": {
+        const r = Math.min(w, h) / 2;
+        cyl(0, 0, r, 70, 73, GREY);
+        cyl(0, 0, 3, 3, 70, STEEL);
+        cyl(0, 0, r * 0.45, 0, 3, STEEL);
         break;
+      }
       case "nightstand":
-        whole(0, 50, WHITE);
+        soft(-w / 2, -h / 2, w, h, 6, 50, WHITE, 1.5);
+        legs(6, WOOD_DARK, 5, 1.8);
+        part(-w / 2 + 2, h / 2 - 0.4, w - 4, 0.6, 27.7, 28.3, GAP);
+        fronts(8, 27, 200, "knob");
+        fronts(29, 48, 200, "knob");
+        cyl(0, 0, 7, 50, 51.5, WOOD);
+        cyl(0, 0, 1, 51.5, 68, CHROME);
+        cyl(0, 0, 9, 68, 84, LINEN, 6);
         break;
       case "tv_unit":
-        whole(0, 50, WHITE);
-        part(-w * 0.35, -3, w * 0.7, 6, 55, 55 + w * 0.4, DARK);
+        soft(-w / 2, -h / 2, w, h, 8, 48, WHITE, 1.5);
+        legs(8, WOOD_DARK, 6, 2);
+        fronts(10, 46, 60, "knob");
+        part(-w * 0.12, -4, w * 0.24, 10, 48, 50, DARK);
+        part(-2, -2, 4, 4, 50, 58, DARK);
+        part(-w * 0.36, -2, w * 0.72, 3, 56, 56 + w * 0.41, DARK);
+        part(-w * 0.36 + 1.5, 0.9, w * 0.72 - 3, 0.4, 57.5, 54.5 + w * 0.41, SCREEN);
         break;
       case "wardrobe":
-        whole(0, 210, WHITE);
+        part(-w / 2, -h / 2, w, h, 6, 212, WHITE);
+        part(-w / 2 + 2, -h / 2 + 2, w - 4, h - 5, 0, 6, GAP);
+        fronts(8, 210, 55);
         break;
-      case "shelf":
-        whole(0, 180, WHITE);
+      case "shelf": {
+        part(-w / 2, -h / 2, 2, h, 0, 180, WHITE);
+        part(w / 2 - 2, -h / 2, 2, h, 0, 180, WHITE);
+        part(-w / 2, -h / 2, w, 1.2, 0, 180, WHITE);
+        const books = [RED, WOOD, GREY, LINEN, GREEN, FABRIC];
+        for (let i = 0; i <= 5; i++) {
+          const z = i * 35.6;
+          part(-w / 2, -h / 2, w, h, z, z + 2, WHITE);
+          if (i === 5) break;
+          // Bücherreihe in wechselnder Höhe
+          let x = -w / 2 + 4;
+          let k = i * 3;
+          while (x < w / 2 - 12 && k < i * 3 + 9) {
+            const bw = 3 + ((k * 7) % 4);
+            part(x, -h / 2 + 3, bw, h * 0.6, z + 2, z + 20 + ((k * 5) % 9), books[k % books.length]);
+            x += bw + 0.4;
+            k++;
+          }
+        }
         break;
+      }
       case "kitchen_counter":
-        whole(0, 86, WHITE);
-        whole(86, 90, GREY);
+        part(-w / 2, -h / 2, w, h - 3, 10, 86, WHITE);
+        part(-w / 2, -h / 2, w, h - 8, 0, 10, GAP);
+        soft(-w / 2, -h / 2, w, h + 1.5, 86, 90, STONE, 0.8);
+        part(-w / 2, -h / 2 + h - 3.2, w, 0.4, 70, 70.6, GAP);
+        fronts(10, 86, 60);
         break;
-      case "stove":
-        whole(0, 90, WHITE);
-        whole(90, 91.5, DARK);
+      case "stove": {
+        part(-w / 2, -h / 2, w, h - 3, 10, 86, WHITE);
+        part(-w / 2, -h / 2, w, h - 8, 0, 10, GAP);
+        soft(-w / 2, -h / 2, w, h + 1.5, 86, 90, STONE, 0.8);
+        part(-w / 2 + 3, -h / 2 + 4, w - 6, h - 10, 90, 90.6, SCREEN);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          cyl(sx * w * 0.2, sy * h * 0.18 - 1, Math.min(w, h) * 0.13, 90.6, 90.9, GLOW);
+          cyl(sx * w * 0.2, sy * h * 0.18 - 1, Math.min(w, h) * 0.09, 90.9, 91.1, SCREEN);
+        }
+        // Backofen
+        part(-w / 2 + 4, h / 2 - 3.2, w - 8, 0.8, 22, 72, SCREEN);
+        beam([-w / 2 + 8, h / 2 - 0.5, 76], [w / 2 - 8, h / 2 - 0.5, 76], 0.8, CHROME);
         break;
-      case "sink":
-        whole(0, 90, WHITE);
-        part(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 90, 91, STEEL);
+      }
+      case "sink": {
+        part(-w / 2, -h / 2, w, h - 3, 10, 86, WHITE);
+        part(-w / 2, -h / 2, w, h - 8, 0, 10, GAP);
+        soft(-w / 2, -h / 2, w, h + 1.5, 86, 90, STONE, 0.8);
+        soft(-w / 2 + 7, -h / 2 + 11, w - 14, h - 22, 89.4, 90.5, STEEL, 2);
+        soft(-w / 2 + 10, -h / 2 + 14, w - 20, h - 28, 90.2, 90.8, SINK_DARK, 2);
+        faucet(0, -h / 2 + 7, 90);
+        fronts(10, 86, 60);
         break;
+      }
       case "fridge":
-        whole(0, 180, STEEL);
+        soft(-w / 2, -h / 2, w, h, 2, 182, STEEL, 2);
+        part(-w / 2, h / 2 - 0.3, w, 0.6, 64, 64.8, GAP);
+        beam([w / 2 - 6, h / 2 + 1.5, 76], [w / 2 - 6, h / 2 + 1.5, 126], 0.9, CHROME);
+        beam([w / 2 - 6, h / 2 + 1.5, 36], [w / 2 - 6, h / 2 + 1.5, 56], 0.9, CHROME);
         break;
-      case "washing_machine":
-        whole(0, 85, WHITE);
+      case "washing_machine": {
+        soft(-w / 2, -h / 2, w, h, 1, 85, WHITE, 2);
+        const r = Math.min(w, 60) * 0.3;
+        const ring = cyl(0, 0, r, 0, 2, CHROME);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(0, 42 * M, (h / 2 + 0.5) * M);
+        const glass = cyl(0, 0, r * 0.78, 0, 2.6, SCREEN);
+        glass.rotation.x = Math.PI / 2;
+        glass.position.set(0, 42 * M, (h / 2 + 0.6) * M);
+        part(-w / 2 + 4, h / 2 - 0.3, w - 8, 0.7, 72, 81, STONE);
         break;
-      case "bathtub":
-        whole(0, 58, WHITE);
+      }
+      case "bathtub": {
+        const rim = 6;
+        soft(-w / 2, -h / 2, w, rim, 0, 58, WHITE, 3);
+        soft(-w / 2, h / 2 - rim, w, rim, 0, 58, WHITE, 3);
+        soft(-w / 2, -h / 2, rim, h, 0, 58, WHITE, 3);
+        soft(w / 2 - rim, -h / 2, rim, h, 0, 58, WHITE, 3);
+        part(-w / 2 + rim - 1, -h / 2 + rim - 1, w - 2 * rim + 2, h - 2 * rim + 2, 0, 18, WHITE);
+        part(-w / 2 + rim, -h / 2 + rim, w - 2 * rim, h - 2 * rim, 18, 44, WATER).castShadow = false;
+        cyl(-w / 2 + rim / 2 + 1, 0, 1.3, 58, 70, CHROME);
+        beam([-w / 2 + rim / 2 + 1, 0, 69], [-w / 2 + rim + 10, 0, 69], 1, CHROME);
         break;
-      case "shower":
-        whole(0, 8, WHITE);
+      }
+      case "shower": {
+        soft(-w / 2, -h / 2, w, h, 0, 6, WHITE, 2);
+        cyl(0, 0, 3.5, 6, 6.4, CHROME);
+        part(-w / 2, h / 2 - 1, w, 1, 6, 200, GLASS).castShadow = false;
+        part(w / 2 - 1, -h / 2, 1, h, 6, 200, GLASS).castShadow = false;
+        beam([-w / 2 + 6, -h / 2 + 4, 100], [-w / 2 + 6, -h / 2 + 4, 205], 1, CHROME);
+        beam([-w / 2 + 6, -h / 2 + 4, 205], [-w / 2 + 6, -h / 2 + 24, 205], 1, CHROME);
+        cyl(-w / 2 + 6, -h / 2 + 24, 9, 201, 203, CHROME);
         break;
-      case "toilet":
-        part(-w / 2, -h / 2, w, h * 0.3, 0, 80, WHITE);
-        part(-w / 2 + 2, -h / 2 + h * 0.3, w - 4, h * 0.7, 0, 42, WHITE);
+      }
+      case "toilet": {
+        const tank = h * 0.26;
+        soft(-w / 2 + 1, -h / 2, w - 2, tank, 40, 82, WHITE, 3);
+        cyl(0, -h / 2 + tank + (h - tank) * 0.5, w * 0.36, 0, 36, WHITE, w * 0.26, 1, ((h - tank) * 0.5) / (w * 0.36));
+        cyl(0, -h / 2 + tank + (h - tank) * 0.5, w * 0.44, 36, 41, WHITE, w * 0.42, 1, ((h - tank) * 0.52) / (w * 0.44));
+        cyl(0, -h / 2 + tank + (h - tank) * 0.5, w * 0.4, 41, 43, LINEN, w * 0.4, 1, ((h - tank) * 0.48) / (w * 0.4));
+        part(-4, -h / 2 + tank * 0.3, 8, 5, 82, 83.2, CHROME);
         break;
-      case "washbasin":
-        whole(70, 86, WHITE);
-        part(-8, -h / 2, 16, h * 0.5, 0, 70, WHITE);
+      }
+      case "washbasin": {
+        cyl(0, -h / 2 + h * 0.3, 7, 0, 70, WHITE, 9);
+        cyl(0, 0, w / 2, 70, 86, WHITE, w * 0.36, 1, h / w);
+        cyl(0, 1, w / 2 - 5, 85.6, 86.3, SINK_LIGHT, w / 2 - 5, 1, h / w);
+        faucet(0, -h / 2 + 5, 86);
         break;
+      }
       case "plant": {
         const r = Math.min(w, h) / 2;
-        const pot = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5 * M, r * 0.4 * M, 0.35, 16), mat(0x9a6b4a));
-        pot.position.y = 0.175;
-        const crown = new THREE.Mesh(new THREE.SphereGeometry(r * 1.1 * M, 16, 12), GREEN);
-        crown.position.y = 0.35 + r * 1.0 * M;
-        pot.castShadow = crown.castShadow = true;
-        g.add(pot, crown);
+        cyl(0, 0, r * 0.55, 0, 34, POT, r * 0.42);
+        cyl(0, 0, r * 0.5, 33, 34.5, SOIL);
+        const leaves: [number, number, number, number][] = [
+          [0, 0, 34 + r * 1.3, 0.85],
+          [r * 0.5, r * 0.2, 34 + r * 0.8, 0.65],
+          [-r * 0.45, r * 0.3, 34 + r * 0.9, 0.6],
+          [r * 0.1, -r * 0.5, 34 + r * 0.75, 0.62],
+          [-r * 0.2, -r * 0.25, 34 + r * 1.9, 0.55],
+        ];
+        for (const [x, y, z, k] of leaves) {
+          const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r * k * M, 1), GREEN);
+          crown.position.set(x * M, z * M, y * M);
+          add(crown);
+        }
         break;
       }
       case "flower_box":
-        whole(80, 100, mat(0x6b4a35));
-        part(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 100, 112, GREEN);
+        part(-w / 2, -h / 2, w, h, 80, 100, POT);
+        part(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, 99, 101, SOIL);
+        for (let i = 0; i < Math.max(2, Math.round(w / 22)); i++) {
+          const cx = -w / 2 + ((i + 0.5) * w) / Math.max(2, Math.round(w / 22));
+          const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(Math.min(11, h * 0.6) * M, 1), i % 2 ? GREEN : RED);
+          bush.position.set(cx * M, 108 * M, 0);
+          add(bush);
+        }
         break;
       case "shaft":
         whole(0, WALL_H, WALL);
@@ -301,32 +502,118 @@ export class View3D {
       case "stairs_straight":
       case "stairs_winder_left":
       case "stairs_winder_right": {
-        if (f.down) {
-          // Treppe nach unten: als Öffnung im Boden angedeutet
-          whole(0.6, 1.2, DARK);
-          break;
-        }
         const winder = f.type !== "stairs_straight";
+        // Bei „Antritt links“ ist alles gespiegelt
+        const mx = f.type === "stairs_winder_left" ? -1 : 1;
+        const l = -w / 2;
+        const r = w / 2;
+        const b = h / 2;
         const base = winder ? Math.max(-h / 2 + 40, h / 2 - w) : h / 2;
         const run = base + h / 2;
         const count = Math.max(3, Math.round(run / 27));
         const tread = run / count;
         const rise = 18;
+        const flip = (pts: [number, number][]) => pts.map(([x, y]) => [x * mx, y] as [number, number]);
+        const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        if (f.down) {
+          // Treppe nach unten: dunkle Öffnung mit Geländer an drei Seiten
+          prism(flip(rect(l, -h / 2, r, b)), 0.6, 1.4, DARK).castShadow = false;
+          const corners: [number, number][] = flip([[l, b], [l, -h / 2], [r, -h / 2], [r, b]]);
+          for (const [x, y] of corners) cyl(x, y, 2.2, 0, 95, WOOD_DARK);
+          for (let i = 0; i < 3; i++) {
+            beam([...corners[i], 92] as [number, number, number], [...corners[i + 1], 92] as [number, number, number], 2, WOOD_DARK);
+            beam([...corners[i], 48] as [number, number, number], [...corners[i + 1], 48] as [number, number, number], 1, STEEL);
+          }
+          break;
+        }
+        /** Eine Stufe: dunkler Unterbau und helle Trittplatte mit kleinem Überstand */
+        const step = (pts: [number, number][], level: number) => {
+          const top = level * rise;
+          if (top > WALL_H + rise) return;
+          if (f.open) prism(flip(pts), top - 5, top, WOOD);
+          else {
+            prism(flip(pts), 0, top - 4, WOOD_DARK);
+            prism(flip(pts), top - 4, top, WOOD);
+          }
+        };
+        /** Wange: hochkant stehende Bohle zwischen zwei Punkten, unter den Trittstufen */
+        const stringer = (a: [number, number, number], b: [number, number, number]) => {
+          if (!f.open) return;
+          const from = new THREE.Vector3(a[0] * mx * M, (a[2] - 16) * M, a[1] * M);
+          const to = new THREE.Vector3(b[0] * mx * M, (b[2] - 16) * M, b[1] * M);
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(from.distanceTo(to) + 0.08, 0.24, 0.045), WOOD_DARK);
+          mesh.position.copy(from).add(to).multiplyScalar(0.5);
+          const flat = Math.atan2(-(to.z - from.z), to.x - from.x);
+          mesh.rotation.order = "YZX";
+          mesh.rotation.y = flat;
+          mesh.rotation.z = Math.asin((to.y - from.y) / (from.distanceTo(to) || 1));
+          add(mesh);
+        };
         let level = 0;
         if (winder) {
-          // Antritt und Wendelbereich vereinfacht als drei breite Stufen
-          const side = f.type === "stairs_winder_right" ? 1 : -1;
           const entry = Math.max(0, f.entry ?? 0);
-          if (entry) part(side > 0 ? w / 2 : -w / 2 - entry, base, entry, h / 2 - base, 0, rise, WOOD);
-          level = entry ? 1 : 0;
-          const half = (h / 2 - base) / 2;
-          part(side > 0 ? 0 : -w / 2, base, w / 2, h / 2 - base, 0, (level + 1) * rise, WOOD);
-          part(side > 0 ? -w / 2 : 0, base + half, w / 2, half, 0, (level + 2) * rise, WOOD);
-          part(side > 0 ? -w / 2 : 0, base, w / 2, half, 0, (level + 3) * rise, WOOD);
-          level += 3;
+          const steps = Math.round(entry / 27);
+          // Gerade Antrittsstufen laufen von außen auf den Pfosten zu
+          for (let i = 0; i < steps; i++) {
+            const x1 = r + entry - (i * entry) / steps;
+            step(rect(x1 - entry / steps, base, x1, b), ++level);
+          }
+          // Wendelstufen fächern um den Pfosten
+          const side = b - base;
+          const fans = 5;
+          const hit = (deg: number): [number, number] => {
+            const a = (deg * Math.PI) / 180;
+            const dx = -Math.sin(a);
+            const dy = Math.cos(a);
+            const k = Math.min(dx ? w / -dx : Infinity, dy ? side / dy : Infinity);
+            return [r + dx * k, base + dy * k];
+          };
+          // Wangen: am Antritt vorn und hinten, im Wendelbereich außen herum
+          if (steps) {
+            stringer([r + entry, b - 2, 0], [r, b - 2, steps * rise]);
+            stringer([r + entry, base + 2, 0], [r, base + 2, steps * rise]);
+          }
+          stringer([r, b - 2, steps * rise], [l + 2, b - 2, (steps + 2.5) * rise]);
+          stringer([l + 2, b - 2, (steps + 2.5) * rise], [l + 2, base, (steps + 5) * rise]);
+          for (let i = 0; i < fans; i++) {
+            const p0 = hit((i * 90) / fans);
+            const p1 = hit(((i + 1) * 90) / fans);
+            const pts: [number, number][] = [[r, base], p0];
+            // Liegen die Treffer auf verschiedenen Kanten, gehört die Außenecke dazu
+            if (Math.abs(p0[1] - b) < 0.01 && Math.abs(p1[0] - l) < 0.01 && Math.abs(p1[1] - b) > 0.01) pts.push([l, b]);
+            pts.push(p1);
+            step(pts, ++level);
+          }
+          cyl(mx * (r + (steps ? entry : 0)), base, 4.5, 0, (steps ? 0 : level) * rise + 105, WOOD_DARK);
+          if (steps) {
+            cyl(mx * r, base, 4.5, 0, (steps + 2) * rise + 100, WOOD_DARK);
+            beam([mx * (r + entry), base, 95], [mx * r, base, steps * rise + 95], 2.4, WOOD_DARK);
+          }
+        } else {
+          cyl(r, b, 4.5, 0, 105, WOOD_DARK);
         }
-        for (let i = 0; i < count && (level + i + 1) * rise <= WALL_H + rise; i++) {
-          part(-w / 2, base - (i + 1) * tread, w, tread, 0, (level + i + 1) * rise, WOOD);
+        const first = level;
+        let last = level;
+        for (let i = 0; i < count && (level + 1) * rise <= WALL_H + rise; i++) {
+          step(rect(l, base - (i + 1) * tread, r, base - i * tread), ++level);
+          last = level;
+        }
+        // Handlauf mit Stäben an der Pfostenseite
+        const flight = last - first;
+        if (flight > 0) {
+          const y0 = base;
+          const y1 = base - flight * tread;
+          const z0 = first * rise + 95;
+          const z1 = last * rise + 95;
+          beam([mx * r, y0, z0], [mx * r, y1, z1], 2.4, WOOD_DARK);
+          stringer([l + 2, y0, first * rise], [l + 2, y1, last * rise]);
+          stringer([r - 2, y0, first * rise], [r - 2, y1, last * rise]);
+          for (let i = 1; i <= flight; i++) {
+            const y = base - (i - 0.5) * tread;
+            const zt = (first + i) * rise;
+            beam([mx * r, y, zt], [mx * r, y, zt + 95 - rise / 2], 0.9, STEEL);
+          }
+          cyl(mx * r, y1, 3.5, last * rise, z1 + 8, WOOD_DARK);
         }
         break;
       }

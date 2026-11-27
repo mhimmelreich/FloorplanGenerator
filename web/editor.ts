@@ -238,6 +238,14 @@ export class Editor {
       this.render();
     });
     ui.dimensions.addEventListener("change", () => this.render());
+    document.getElementById("stair-open")!.addEventListener("change", (e) => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      if (!f?.type.startsWith("stairs")) return;
+      this.remember();
+      if ((e.target as HTMLInputElement).checked) f.open = true;
+      else delete f.open;
+      this.render();
+    });
     // Texte: Titel, Hinweis, Raumnamen und freie Texte
     const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const edit = (change: (plan: FloorPlan) => void) => {
@@ -639,6 +647,7 @@ export class Editor {
       this.ui.stairOptions.hidden = !isStair;
       if (f && isStair) {
         this.ui.stairDown.checked = !!f.down;
+        (document.getElementById("stair-open") as HTMLInputElement).checked = !!f.open;
         this.ui.stairType.value = f.type;
         this.ui.stairEntryField.hidden = !f.type.startsWith("stairs_winder");
         if (document.activeElement !== this.ui.stairEntry) this.ui.stairEntry.value = String(Math.round(f.entry ?? 0));

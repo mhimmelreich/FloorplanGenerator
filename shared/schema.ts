@@ -128,6 +128,8 @@ export const Furniture = z.object({
   group: z.number().optional(),
   /** Nur im Editor: Anzahl der Züge eines Schornsteins (Typ "shaft") */
   flues: z.number().optional(),
+  /** Nur im Editor: Treppe mit offenen Stufen auf Wangen statt massiv (3D-Ansicht) */
+  open: z.boolean().optional(),
   /** Nur im Editor: Durchmesser eines Zuges in cm */
   flueSize: z.number().optional(),
 });
@@ -232,4 +234,4 @@ export function upgradePlan(raw: unknown): FloorPlan {
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true }).extend({
-  rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true })) });
+  rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true })) });
