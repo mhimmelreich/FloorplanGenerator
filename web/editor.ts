@@ -150,6 +150,7 @@ export class Editor {
       dimensions: HTMLInputElement;
       flueOptions: HTMLElement;
       flues: HTMLInputElement;
+      flueSize: HTMLInputElement;
       stairDown: HTMLInputElement;
       stairEntry: HTMLInputElement;
       stairEntryField: HTMLElement;
@@ -236,6 +237,17 @@ export class Editor {
       this.render();
     });
     ui.dimensions.addEventListener("change", () => this.render());
+    ui.flueSize.addEventListener("change", () => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      if (!f || f.type !== "shaft") return;
+      this.remember();
+      const value = Math.max(0, Math.min(100, Number(ui.flueSize.value) || 0));
+      if (value) {
+        f.flueSize = value;
+        f.flues ??= 1;
+      } else delete f.flueSize;
+      this.render();
+    });
     ui.flues.addEventListener("change", () => {
       const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
       if (!f || f.type !== "shaft") return;
@@ -312,8 +324,7 @@ export class Editor {
       this.setTool("select");
       if (Number(ui.traceOpacity.value) < 5) ui.traceOpacity.value = "40";
       this.placeTrace();
-      ui.hint.textContent =
-        "Pauspapier fixiert: Es bleibt an dieser Stelle liegen, während du das Ergebnis bearbeitest. Über „Pauspapier aufbügeln“ lässt es sich später nachrichten.";
+      this.note("Pauspapier fixiert. Über „Aufbügeln“ lässt es sich später nachrichten.");
     });
     ui.traceReset.addEventListener("click", () => {
       this.trace = this.traceStart;
@@ -512,6 +523,29 @@ export class Editor {
       this.ui.furnOptions.hidden = !f;
       this.ui.flueOptions.hidden = f?.type !== "shaft";
       if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(f.flues ?? 0);
+      if (f?.type === "shaft" && document.activeElement !== this.ui.flueSize) this.ui.flueSize.value = String(f.flueSize ?? 0);
+      // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
+      const section = document.getElementById("selsection");
+      if (section) {
+        section.hidden = !kind;
+        const [title, help] = !kind
+          ? ["", ""]
+          : many
+            ? [`${this.multi.length} Möbel`, "Gemeinsam ziehen, am Rahmen skalieren und am runden Griff drehen. „Gruppieren“ hält die Möbel dauerhaft zusammen. Strg+Klick nimmt weitere Möbel dazu oder heraus."]
+            : kind === "furniture"
+              ? [CATALOG[this.plan.furniture[this.selected!.index].type][0], "Ziehen verschiebt, die weißen Griffe skalieren, der runde Griff dreht. R dreht um 90°, Entf löscht. Strg+Klick wählt weitere Möbel dazu."]
+              : kind === "wall"
+                ? ["Mauer", "Ziehen verschiebt die Mauer, die Dicke steht oben unter Werkzeug. Entf löscht sie."]
+                : kind === "label"
+                  ? ["Raumname", "Ziehen verschiebt den Raumnamen."]
+                  : kind === "door"
+                    ? ["Tür", "Entlang der Wand oder auf eine andere Wand ziehen, die alte Öffnung schließt sich. Die Griffe an den Rändern ändern die Breite."]
+                    : kind === "window"
+                      ? ["Fenster", "Entlang der Wand oder auf eine andere Wand ziehen. Die Griffe an den Rändern ändern die Breite."]
+                      : ["Banner", "Ziehen rastet am Seitenrand ein, mit Strg frei. Texte lassen sich einzeln ziehen. Einstellungen stehen unter Banner."];
+        document.getElementById("sel-title")!.textContent = `Ausgewählt: ${title}`;
+        document.getElementById("sel-info")!.dataset.tip = help;
+      }
       const isStair = !!f?.type.startsWith("stairs");
       this.ui.stairOptions.hidden = !isStair;
       if (f && isStair) {
@@ -536,6 +570,17 @@ export class Editor {
       this.placeTrace();
       this.onRender?.();
     });
+  }
+
+  private noteTimer = 0;
+  /** Kurze Rückmeldung unten in der Grafik */
+  private note(text: string) {
+    const toast = document.getElementById("toast");
+    if (!toast) return;
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(this.noteTimer);
+    this.noteTimer = window.setTimeout(() => (toast.hidden = true), 4500);
   }
 
   private remember() {
@@ -644,7 +689,7 @@ export class Editor {
     const thickness = Math.min(80, Math.max(4, found.thickness));
     this.ui.wallThickness.value = String(thickness);
     this.refAngle = found.angle;
-    this.ui.hint.textContent = `Dicke ${String(thickness).replace(".", ",")} cm übernommen. Ziehe jetzt die neue Mauer.`;
+    this.note(`Dicke ${String(thickness).replace(".", ",")} cm übernommen. Ziehe jetzt die neue Mauer.`);
   }
 
   /** Zeigt im Mauerwerkzeug an, wie dick die Wand unter dem Zeiger ist. */
@@ -1092,7 +1137,7 @@ export class Editor {
           this.plan.passages.push({ a: guide.a, b: guide.b });
           this.ui.hint.textContent = HINTS["wall-remove"];
         } else {
-          this.ui.hint.textContent = "An dieser Stelle liegt keine Wand. Ziehe die Linie direkt auf dem Wandstück.";
+          this.note("An dieser Stelle liegt keine Wand. Ziehe die Linie direkt auf dem Wandstück.");
         }
       } else {
         this.remember();

@@ -60,107 +60,121 @@
 
       <section id="result" class="card" hidden>
         <div class="panel">
-        <div class="toolbar">
-          <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
-          <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
-          <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
-          <span class="sep"></span>
-          <select id="add"><option value="">Möbel hinzufügen …</option></select>
-          <span class="sep"></span>
-          <button id="e-rotate" class="secondary" type="button">Drehen</button>
-          <button id="e-hinge" class="secondary" type="button">Anschlag wechseln</button>
-          <button id="e-swing" class="secondary" type="button">Aufschlag wechseln</button>
-          <button id="e-entrance" class="secondary" type="button">Als Haustür festlegen</button>
-          <button id="e-remove" class="secondary" type="button">Löschen</button>
-          <span class="sep"></span>
-          <button id="e-undo" class="secondary" type="button">Rückgängig</button>
-        </div>
-        <div id="walloptions" class="toolbar sub" hidden>
-          <label class="field">Dicke
-            <input id="wall-thickness" type="number" min="4" max="80" step="0.5" value="11.5" /> cm
-          </label>
-          <div id="wall-presets" class="seg">
-            <button type="button" data-t="11.5">11,5</button>
-            <button type="button" data-t="17.5">17,5</button>
-            <button type="button" data-t="24">24</button>
-            <button type="button" data-t="30">30</button>
+        <section class="sec">
+          <h3>Werkzeug <span class="info" tabindex="0" id="tool-info" data-tip="">i</span></h3>
+          <div class="toolbar">
+            <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
+            <button id="e-undo" class="secondary" type="button">Rückgängig</button>
+            <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
+            <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
           </div>
-          <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten</label>
-        </div>
-        <div id="dooroptions" class="toolbar sub" hidden>
-          <label class="field">Breite der Öffnung <input id="d-w" type="number" min="40" max="400" step="0.5" /> cm</label>
-        </div>
-        <div id="furnoptions" class="toolbar sub" hidden>
-          <label class="field">Breite <input id="f-w" type="number" min="5" max="1000" step="1" /> cm</label>
-          <label class="field">Tiefe <input id="f-h" type="number" min="5" max="1000" step="1" /> cm</label>
-          <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
-          <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten</label>
-        </div>
-        <div id="flueoptions" class="toolbar sub" hidden>
-          <label class="field">Züge <input id="flues" type="number" min="0" max="12" step="1" /></label>
-          <span class="seglabel">0 = einfacher Schacht</span>
-        </div>
-        <div id="groupoptions" class="toolbar sub" hidden>
-          <span id="group-count" class="seglabel"></span>
-          <button id="group-make" class="secondary" type="button">Gruppieren</button>
-          <button id="group-break" class="secondary" type="button">Gruppe lösen</button>
-        </div>
-        <div id="stairoptions" class="toolbar sub" hidden>
-          <label class="field">Form
-            <select id="stair-type">
-              <option value="stairs_straight">gerade</option>
-              <option value="stairs_winder_left">gewendelt, Antritt links</option>
-              <option value="stairs_winder_right">gewendelt, Antritt rechts</option>
-            </select>
-          </label>
-          <label class="check"><input id="stair-down" type="checkbox" /> Treppe führt nach unten</label>
-          <label id="stair-entry-field" class="field" title="Gerade Stufen, die neben dem Pfosten seitlich über die Laufbreite hinausragen">Antritt seitlich <input id="stair-entry" type="number" min="0" max="400" step="1" /> cm</label>
-        </div>
-        <div class="toolbar">
-          <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen</label>
-        </div>
-        <div id="bannerpanel" class="toolbar sub">
-          <label class="field">Banner
-            <select id="banner-select"><option value="">Kein Banner</option></select>
-          </label>
-          <div id="banner-drop" class="minidrop">SVG-Logo hier ablegen für einen neuen Banner, Schriftdateien für die Schriftbibliothek</div>
-          <div id="banner-edit" hidden>
-            <label class="field">Name <input id="banner-name" type="text" class="wide" /></label>
-            <label class="field">Größe <input id="banner-size" type="number" min="1" max="40" step="0.5" /> %
-              <input id="banner-color" type="color" title="Farbe des Feldes" /></label>
-            <div id="banner-texts"></div>
-            <div class="row">
-              <button id="banner-addtext" class="secondary" type="button">+ Textzeile</button>
-              <button id="banner-save" class="secondary" type="button">Banner speichern</button>
-              <button id="banner-delete" class="secondary" type="button">Vorlage löschen</button>
+          <div id="walloptions" class="toolbar sub" hidden>
+            <label class="field">Dicke
+              <input id="wall-thickness" type="number" min="4" max="80" step="0.5" value="11.5" /> cm
+            </label>
+            <div id="wall-presets" class="seg">
+              <button type="button" data-t="11.5">11,5</button>
+              <button type="button" data-t="17.5">17,5</button>
+              <button type="button" data-t="24">24</button>
+              <button type="button" data-t="30">30</button>
+            </div>
+            <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten <span class="info" tabindex="0" data-tip="Die neue Mauer rastet waagerecht, senkrecht oder parallel zur zuletzt angeklickten Wand ein. Umschalt zieht frei.">i</span></label>
+          </div>
+          <select id="add" class="full"><option value="">Möbel hinzufügen …</option></select>
+        </section>
+
+        <section id="selsection" class="sec" hidden>
+          <h3><span id="sel-title">Auswahl</span> <span class="info" tabindex="0" id="sel-info" data-tip="">i</span></h3>
+          <div class="toolbar actions">
+            <button id="e-rotate" class="secondary" type="button">Drehen</button>
+            <button id="e-hinge" class="secondary" type="button">Anschlag wechseln</button>
+            <button id="e-swing" class="secondary" type="button">Aufschlag wechseln</button>
+            <button id="e-entrance" class="secondary" type="button">Als Haustür festlegen</button>
+            <button id="e-remove" class="secondary" type="button">Löschen</button>
+          </div>
+          <div id="dooroptions" class="toolbar sub" hidden>
+            <label class="field">Breite <input id="d-w" type="number" min="40" max="400" step="0.5" /> cm</label>
+          </div>
+          <div id="furnoptions" class="toolbar sub" hidden>
+            <label class="field">Breite <input id="f-w" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label class="field">Tiefe <input id="f-h" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
+            <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten <span class="info" tabindex="0" data-tip="Möbel legen sich beim Ziehen an nahe Wände an. Die Alt-Taste hält das Einrasten an.">i</span></label>
+          </div>
+          <div id="flueoptions" class="toolbar sub" hidden>
+            <label class="field">Züge <input id="flues" type="number" min="0" max="12" step="1" /> <span class="info" tabindex="0" data-tip="Anzahl der Schornsteinzüge. Mit 0 wird ein einfacher Schacht gezeichnet.">i</span></label>
+            <label class="field">Durchmesser <input id="flue-size" type="number" min="0" max="100" step="1" /> cm <span class="info" tabindex="0" data-tip="Durchmesser eines Zuges. Mit 0 wird er passend zur Größe des Schornsteins gewählt.">i</span></label>
+          </div>
+          <div id="groupoptions" class="toolbar sub" hidden>
+            <span id="group-count" class="seglabel" hidden></span>
+            <button id="group-make" class="secondary" type="button">Gruppieren</button>
+            <button id="group-break" class="secondary" type="button">Gruppe lösen</button>
+          </div>
+          <div id="stairoptions" class="toolbar sub" hidden>
+            <label class="field">Form
+              <select id="stair-type">
+                <option value="stairs_straight">gerade</option>
+                <option value="stairs_winder_left">gewendelt, Antritt links</option>
+                <option value="stairs_winder_right">gewendelt, Antritt rechts</option>
+              </select>
+            </label>
+            <label class="check"><input id="stair-down" type="checkbox" /> Führt nach unten</label>
+            <label id="stair-entry-field" class="field">Antritt <input id="stair-entry" type="number" min="0" max="400" step="1" /> cm <span class="info" tabindex="0" data-tip="Gerade Stufen, die neben dem Pfosten seitlich über die Laufbreite hinausragen. Auch mit dem orangen Griff ziehbar.">i</span></label>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h3>Ansicht</h3>
+          <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen <span class="info" tabindex="0" data-tip="Maßketten oben und links und die Fläche unter jedem Raumnamen. Erscheint auch in SVG und PNG.">i</span></label>
+          <div id="tracecontrols" class="toolbar" hidden>
+            <label class="slider">Pauspapier <span class="info" tabindex="0" data-tip="Der Regler blendet den Originalplan über dem Ergebnis ein. Sitzt er nicht genau, mit „Aufbügeln“ markante Ecken auf dieselbe Ecke im Ergebnis ziehen und dann fixieren.">i</span>
+              <input id="trace-opacity" type="range" min="0" max="100" value="0" />
+            </label>
+            <button class="secondary rtool" type="button" data-tool="trace">Aufbügeln</button>
+            <button id="trace-fix" type="button" hidden>Fixieren</button>
+            <button id="trace-reset" class="secondary" type="button" hidden>Zurücksetzen</button>
+          </div>
+        </section>
+
+        <section class="sec">
+          <h3>Banner <span class="info" tabindex="0" data-tip="Banner mit Maklerlogo auf dem Blatt. Vorlage wählen oder ein SVG-Logo ablegen, um einen neuen Banner anzulegen. Schriftdateien (TTF, OTF, WOFF) wandern in die Schriftbibliothek. Der Banner rastet beim Ziehen am Seitenrand ein, mit Strg lässt er sich frei setzen. Texte lassen sich einzeln ziehen. „Speichern“ legt den Banner als Vorlage ab.">i</span></h3>
+          <div id="bannerpanel">
+            <select id="banner-select" class="full"><option value="">Kein Banner</option></select>
+            <div id="banner-drop" class="minidrop">SVG oder Schriften ablegen</div>
+            <div id="banner-edit" hidden>
+              <label class="field">Name <input id="banner-name" type="text" class="wide" /></label>
+              <label class="field">Größe <input id="banner-size" type="number" min="1" max="40" step="0.5" /> %
+                <input id="banner-color" type="color" title="Farbe des Feldes" /></label>
+              <div id="banner-texts"></div>
+              <div class="row">
+                <button id="banner-addtext" class="secondary" type="button">+ Textzeile</button>
+                <button id="banner-save" class="secondary" type="button">Speichern</button>
+                <button id="banner-delete" class="secondary" type="button">Vorlage löschen</button>
+              </div>
             </div>
             <div id="banner-status" class="minihint"></div>
           </div>
-        </div>
-        <div id="tracecontrols" class="toolbar" hidden>
-          <label class="slider">Pauspapier
-            <input id="trace-opacity" type="range" min="0" max="100" value="0" />
-          </label>
-          <button class="secondary rtool" type="button" data-tool="trace">Pauspapier aufbügeln</button>
-          <button id="trace-fix" type="button" hidden>Fixieren</button>
-          <button id="trace-reset" class="secondary" type="button" hidden>Zurücksetzen</button>
-          <p class="minihint">Der Regler blendet den Originalplan ein. Sitzt er nicht genau, mit „Aufbügeln“ Ecken auf das Ergebnis ziehen und dann fixieren.</p>
-        </div>
-        <p id="edithint" class="hint"></p>
-        <p id="cost" class="hint cost" hidden></p>
-        <div id="savebar" class="toolbar downloads" hidden>
-          <button id="save" class="secondary" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
-          <button id="revert" class="secondary" type="button" title="Verwirft den gespeicherten Stand und lädt die ursprüngliche Erkennung">Erkennung wiederherstellen</button>
-        </div>
-        <div class="toolbar downloads">
-          <button id="svg" class="secondary" type="button">SVG</button>
-          <button id="png" type="button">PNG herunterladen</button>
-        </div>
+        </section>
+
+        <section class="sec">
+          <h3>Speichern und Export</h3>
+          <div id="savebar" class="toolbar downloads" hidden>
+            <button id="save" class="secondary" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
+            <button id="revert" class="secondary" type="button" title="Verwirft den gespeicherten Stand und lädt die ursprüngliche Erkennung">Erkennung wiederherstellen</button>
+          </div>
+          <div class="toolbar downloads">
+            <button id="svg" class="secondary" type="button">SVG</button>
+            <button id="png" type="button">PNG herunterladen</button>
+          </div>
+          <p id="cost" class="hint cost" hidden></p>
+        </section>
+        <p id="edithint" hidden></p>
         </div>
         <div class="graphicwrap">
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
           <div id="tracepins"></div>
+          <div id="toast" class="toast" hidden></div>
           <div id="walltip" class="walltip" hidden></div>
           <button id="zoom-reset" class="zoomreset" type="button" hidden></button>
         </div>
@@ -171,5 +185,6 @@
       </section>
     </main>
     <script type="module" src="./main.ts"></script>
-  </body>
+  <div id="tip" class="tip" hidden></div>
+</body>
 </html>

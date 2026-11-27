@@ -123,6 +123,8 @@ export const Furniture = z.object({
   group: z.number().optional(),
   /** Nur im Editor: Anzahl der Züge eines Schornsteins (Typ "shaft") */
   flues: z.number().optional(),
+  /** Nur im Editor: Durchmesser eines Zuges in cm */
+  flueSize: z.number().optional(),
 });
 
 /** Banner mit Maklerlogo auf dem Blatt. Lage und Größe sind Anteile der Seite, Texte Anteile der Bannerhöhe. */
@@ -218,4 +220,4 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true }).extend({ furniture: z.array(Furniture.omit({ group: true, flues: true })) });
+export const RecognizedPlan = FloorPlan.omit({ banner: true }).extend({ furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true })) });

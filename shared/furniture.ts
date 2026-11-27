@@ -348,7 +348,8 @@ const DRAW: Record<Furniture["type"], Draw> = {
       // Schornstein: runde Züge in einer Reihe entlang der längeren Seite
       const along = w >= h;
       const cell = (along ? w : h) / flues;
-      const r = Math.min(cell, along ? h : w) * 0.33;
+      const fit = Math.min(cell, along ? h : w);
+      const r = f?.flueSize ? Math.min(f.flueSize, fit - 2) / 2 : fit * 0.33;
       let s = rect(-w / 2, -h / 2, w, h, WALL_COLOR);
       for (let i = 0; i < flues; i++) {
         const c = -(along ? w : h) / 2 + cell * (i + 0.5);

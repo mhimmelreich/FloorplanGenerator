@@ -507,6 +507,7 @@ const editor = new Editor(graphic, {
   dimensions: $<HTMLInputElement>("dimensions"),
   flueOptions: $("flueoptions"),
   flues: $<HTMLInputElement>("flues"),
+  flueSize: $<HTMLInputElement>("flue-size"),
   stairDown: $<HTMLInputElement>("stair-down"),
   stairEntry: $<HTMLInputElement>("stair-entry"),
   stairEntryField: $("stair-entry-field"),
@@ -748,3 +749,28 @@ $("png").addEventListener("click", async () => {
 });
 
 initBanner(editor);
+
+// Hilfetexte erscheinen nur beim Überfahren eines (i)
+const tip = $("tip");
+function showTip(target: HTMLElement) {
+  const text = target.id === "tool-info" ? $("edithint").textContent : target.dataset.tip;
+  if (!text) return;
+  tip.textContent = text;
+  tip.hidden = false;
+  const box = target.getBoundingClientRect();
+  const width = tip.offsetWidth;
+  const height = tip.offsetHeight;
+  tip.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, box.right + 8))}px`;
+  tip.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, box.top - 4))}px`;
+}
+for (const type of ["mouseover", "focusin"] as const) {
+  document.addEventListener(type, (event) => {
+    const target = (event.target as HTMLElement).closest?.<HTMLElement>(".info");
+    if (target) showTip(target);
+  });
+}
+for (const type of ["mouseout", "focusout"] as const) {
+  document.addEventListener(type, (event) => {
+    if ((event.target as HTMLElement).closest?.(".info")) tip.hidden = true;
+  });
+}
