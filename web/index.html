@@ -96,6 +96,10 @@
           <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
           <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten</label>
         </div>
+        <div id="flueoptions" class="toolbar sub" hidden>
+          <label class="field">Züge <input id="flues" type="number" min="0" max="12" step="1" /></label>
+          <span class="seglabel">0 = einfacher Schacht</span>
+        </div>
         <div id="groupoptions" class="toolbar sub" hidden>
           <span id="group-count" class="seglabel"></span>
           <button id="group-make" class="secondary" type="button">Gruppieren</button>
@@ -114,6 +118,24 @@
         </div>
         <div class="toolbar">
           <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen</label>
+        </div>
+        <div id="bannerpanel" class="toolbar sub">
+          <label class="field">Banner
+            <select id="banner-select"><option value="">Kein Banner</option></select>
+          </label>
+          <div id="banner-drop" class="minidrop">SVG-Logo hier ablegen für einen neuen Banner, Schriftdateien für die Schriftbibliothek</div>
+          <div id="banner-edit" hidden>
+            <label class="field">Name <input id="banner-name" type="text" class="wide" /></label>
+            <label class="field">Größe <input id="banner-size" type="number" min="1" max="40" step="0.5" /> %
+              <input id="banner-color" type="color" title="Farbe des Feldes" /></label>
+            <div id="banner-texts"></div>
+            <div class="row">
+              <button id="banner-addtext" class="secondary" type="button">+ Textzeile</button>
+              <button id="banner-save" class="secondary" type="button">Banner speichern</button>
+              <button id="banner-delete" class="secondary" type="button">Vorlage löschen</button>
+            </div>
+            <div id="banner-status" class="minihint"></div>
+          </div>
         </div>
         <div id="tracecontrols" class="toolbar" hidden>
           <label class="slider">Pauspapier

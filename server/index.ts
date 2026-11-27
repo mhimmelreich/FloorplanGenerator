@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyzeFloorPlan, AnalyzeError } from "./analyze.ts";
-import { FloorPlan, upgradePlan } from "../shared/schema.ts";
+import { FloorPlan, upgradePlan, Banner } from "../shared/schema.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = express();
@@ -220,6 +220,83 @@ app.delete("/api/history/:id/edit", (req, res) => {
   const dir = historyDir();
   const id = req.params.id;
   if (dir && STAMP.test(id)) fs.rmSync(path.join(dir, `${id}.edit.json`), { force: true });
+  res.json({ ok: true });
+});
+
+// ---------- Schriften und Banner ----------
+
+const assetsDir = () => process.env.FLOORPLAN_ASSETS_DIR;
+const SAFE = /^[A-Za-z0-9_-]{1,80}$/;
+const FONT_EXT = ["ttf", "otf", "woff", "woff2"];
+const sub = (name: string) => {
+  const dir = assetsDir();
+  if (!dir) return undefined;
+  const full = path.join(dir, name);
+  fs.mkdirSync(full, { recursive: true });
+  return full;
+};
+const slug = (name: string) =>
+  name.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+
+app.get("/api/fonts", (_req, res) => {
+  const dir = sub("fonts");
+  const files = dir ? fs.readdirSync(dir).filter((f) => FONT_EXT.includes(f.split(".").pop()!)) : [];
+  res.json(files.sort().map((f) => ({ id: f.replace(/\.[^.]+$/, ""), file: f })));
+});
+
+app.get("/api/fonts/:id", (req, res) => {
+  const dir = sub("fonts");
+  const file = dir && SAFE.test(req.params.id) && fs.readdirSync(dir).find((f) => f.replace(/\.[^.]+$/, "") === req.params.id);
+  if (!dir || !file) {
+    res.status(404).end();
+    return;
+  }
+  res.sendFile(path.join(dir, file));
+});
+
+app.post("/api/fonts", (req, res) => {
+  const dir = sub("fonts");
+  const name = String(req.body?.name ?? "");
+  const ext = name.split(".").pop()!.toLowerCase();
+  const id = slug(name.replace(/\.[^.]+$/, "").replace(/_/g, "-")).replace(/-/g, "_");
+  const data = String(req.body?.data ?? "").replace(/^data:[^,]*,/, "");
+  if (!dir || !id || !FONT_EXT.includes(ext) || !data) {
+    res.status(400).json({ error: "Die Schrift konnte nicht gespeichert werden." });
+    return;
+  }
+  for (const old of fs.readdirSync(dir)) if (old.replace(/\.[^.]+$/, "") === id) fs.rmSync(path.join(dir, old));
+  fs.writeFileSync(path.join(dir, `${id}.${ext}`), Buffer.from(data, "base64"));
+  res.json({ id });
+});
+
+app.get("/api/banners", (_req, res) => {
+  const dir = sub("banners");
+  const list: unknown[] = [];
+  for (const f of dir ? fs.readdirSync(dir).filter((x) => x.endsWith(".json")).sort() : []) {
+    try {
+      list.push({ id: f.slice(0, -5), banner: Banner.parse(JSON.parse(fs.readFileSync(path.join(dir!, f), "utf8"))) });
+    } catch (error) {
+      console.error(`Banner ${f} ist nicht lesbar:`, error);
+    }
+  }
+  res.json(list);
+});
+
+app.put("/api/banners", (req, res) => {
+  const dir = sub("banners");
+  const parsed = Banner.safeParse(req.body?.banner);
+  const id = parsed.success ? slug(parsed.data.name) : "";
+  if (!dir || !parsed.success || !id || /<script|\son\w+\s*=|foreignObject|javascript:/i.test(parsed.data.svg)) {
+    res.status(400).json({ error: "Der Banner konnte nicht gespeichert werden. Er braucht einen Namen." });
+    return;
+  }
+  fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(parsed.data));
+  res.json({ id });
+});
+
+app.delete("/api/banners/:id", (req, res) => {
+  const dir = sub("banners");
+  if (dir && SAFE.test(req.params.id)) fs.rmSync(path.join(dir, `${req.params.id}.json`), { force: true });
   res.json({ ok: true });
 });
 

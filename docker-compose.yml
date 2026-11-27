@@ -9,8 +9,11 @@ services:
       PORT: 3000
       # Eingabebild und erkanntes Modell jeder Analyse, zur Fehlersuche
       FLOORPLAN_DEBUG_DIR: /data/debug
+      # Hochgeladene Schriften und gespeicherte Banner
+      FLOORPLAN_ASSETS_DIR: /data/assets
     volumes:
       - debug:/data/debug
+      - assets:/data/assets
     networks:
       - proxy
     labels:
@@ -34,6 +37,7 @@ services:
 
 volumes:
   debug:
+  assets:
 
 networks:
   proxy:

@@ -121,9 +121,29 @@ export const Furniture = z.object({
     .describe("Nur für Treppen: true, wenn die Treppe von diesem Geschoss nach unten führt. Sonst false."),
   /** Nur im Editor: Möbel mit derselben Nummer gehören zu einer Gruppe. */
   group: z.number().optional(),
+  /** Nur im Editor: Anzahl der Züge eines Schornsteins (Typ "shaft") */
+  flues: z.number().optional(),
 });
 
+/** Banner mit Maklerlogo auf dem Blatt. Lage und Größe sind Anteile der Seite, Texte Anteile der Bannerhöhe. */
+export const Banner = z.object({
+  name: z.string(),
+  color: z.string(),
+  viewBox: z.array(z.number()).length(4),
+  /** Inhalt des Logo-SVG ohne das umschließende svg-Element */
+  svg: z.string(),
+  x: z.number(),
+  y: z.number(),
+  size: z.number(),
+  texts: z.array(
+    z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), font: z.string() }),
+  ),
+});
+export type Banner = z.infer<typeof Banner>;
+
 export const FloorPlan = z.object({
+  /** Nur im Editor: optionaler Banner */
+  banner: Banner.optional(),
   title: z.string().describe("Überschrift, z. B. 'Erdgeschoss'. Leer, wenn unbekannt."),
   imageBox: z
     .object({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() })
@@ -198,4 +218,4 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.extend({ furniture: z.array(Furniture.omit({ group: true })) });
+export const RecognizedPlan = FloorPlan.omit({ banner: true }).extend({ furniture: z.array(Furniture.omit({ group: true, flues: true })) });

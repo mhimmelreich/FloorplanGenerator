@@ -342,7 +342,20 @@ const DRAW: Record<Furniture["type"], Draw> = {
   stairs_straight: stairs(false),
   stairs_winder_right: stairs(true),
   stairs_winder_left: stairs(true, true),
-  shaft: (w, h) => {
+  shaft: (w, h, f) => {
+    const flues = Math.round(f?.flues ?? 0);
+    if (flues >= 1) {
+      // Schornstein: runde Züge in einer Reihe entlang der längeren Seite
+      const along = w >= h;
+      const cell = (along ? w : h) / flues;
+      const r = Math.min(cell, along ? h : w) * 0.33;
+      let s = rect(-w / 2, -h / 2, w, h, WALL_COLOR);
+      for (let i = 0; i < flues; i++) {
+        const c = -(along ? w : h) / 2 + cell * (i + 0.5);
+        s += `<circle cx="${n(along ? c : 0)}" cy="${n(along ? 0 : c)}" r="${n(r)}" fill="#ffffff" stroke="#6b6462" stroke-width="1.2"/>`;
+      }
+      return s;
+    }
     const q = Math.min(w, h) * 0.42;
     return (
       rect(-w / 2, -h / 2, w, h, WALL_COLOR) +

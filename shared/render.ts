@@ -18,6 +18,10 @@ export interface RenderOptions {
   selectedGroup?: number[];
   /** Rahmen der Mehrfachauswahl, an dem die Griffe sitzen */
   groupFrame?: Box;
+  /** Geladene Schriften der Bibliothek: Kennung → Daten-URL */
+  fonts?: Record<string, string>;
+  /** Schriften in die Grafik einbetten (für den Download) */
+  embedFonts?: boolean;
   /** Bemaßung einblenden: Maßketten oben und links, Fläche unter dem Raumnamen. */
   dimensions?: boolean;
   /** Vergrößerung im Editor: Griffe bleiben auf dem Bildschirm gleich groß. */
@@ -81,7 +85,7 @@ export function groupFrame(items: Box[], rotation: number): Box {
 }
 
 export interface Selection {
-  kind: "furniture" | "wall" | "label" | "door" | "window";
+  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext";
   index: number;
 }
 
@@ -711,6 +715,40 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
         `<text x="${n(p.x)}" y="${n(p.y + fs * 1.05)}" font-size="${n(fs * 0.62)}" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#ffffff" stroke-opacity="0.55" stroke-width="${n(fs * 0.16)}">${(Math.abs(area) / 2e4).toFixed(1).replace(".", ",")} m²</text>`,
       );
     }
+  }
+  const banner = plan.banner;
+  if (banner) {
+    const H = banner.size * pageW;
+    const X = vx + banner.x * pageW;
+    const Y = vy + banner.y * pageH;
+    const s = H * 0.68;
+    const fonts = options.fonts ?? {};
+    if (options.embedFonts) {
+      const used = [...new Set(banner.texts.map((t) => t.font))].filter((id) => fonts[id]);
+      if (used.length) {
+        out.push(`<style>${used.map((id) => `@font-face{font-family:'fpf-${id}';src:url(${fonts[id]})}`).join("")}</style>`);
+      }
+    }
+    out.push(
+      `<g data-banner="block"><rect data-banner="box" x="${n(X)}" y="${n(Y)}" width="${n(H)}" height="${n(H)}" fill="${esc(banner.color)}"/>` +
+        `<filter id="fp-white" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>` +
+        `<g filter="url(#fp-white)" data-banner="box"><svg x="${n(X + (H - s) / 2)}" y="${n(Y + (H - s) / 2)}" width="${n(s)}" height="${n(s)}" viewBox="${banner.viewBox.map(n).join(" ")}" overflow="visible">${banner.svg}</svg></g>`,
+    );
+    banner.texts.forEach((t, i) => {
+      // Fehlt die Schrift noch, wenigstens fett oder kursiv nach dem Namen
+      const fallback = fonts[t.font]
+        ? ""
+        : `${/bd|bold/i.test(t.font) ? ' font-weight="700"' : ""}${/it/i.test(t.font) ? ' font-style="italic"' : ""}`;
+      out.push(
+        `<text data-bannertext="${i}" x="${n(X + t.x * H)}" y="${n(Y + t.y * H)}" font-size="${n(t.size * H)}" fill="${esc(t.color)}" font-family="'fpf-${esc(t.font)}', 'Segoe UI', Helvetica, Arial, sans-serif"${fallback} style="cursor:move">${esc(t.text)}</text>`,
+      );
+    });
+    out.push(`</g>`);
+    const pick = options.selected;
+    const dash = `fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}" stroke-dasharray="${n(u * 0.6)} ${n(u * 0.4)}"`;
+    if (pick?.kind === "banner") out.push(`<rect x="${n(X - u * 0.3)}" y="${n(Y - u * 0.3)}" width="${n(H + u * 0.6)}" height="${n(H + u * 0.6)}" ${dash}/>`);
+    const t = pick?.kind === "bannertext" ? banner.texts[pick.index] : undefined;
+    if (t) out.push(`<line x1="${n(X + t.x * H)}" y1="${n(Y + t.y * H + t.size * H * 0.22)}" x2="${n(X + t.x * H + t.text.length * t.size * H * 0.5)}" y2="${n(Y + t.y * H + t.size * H * 0.22)}" ${dash}/>`);
   }
   // Hervorhebungen des Editors
   const mark = `fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.22)}" stroke-dasharray="${n(u * 0.7)} ${n(u * 0.5)}"`;

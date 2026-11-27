@@ -43,7 +43,7 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   balcony_table: ["Balkontisch", 70, 70],
   balcony_chair: ["Balkonstuhl", 50, 50],
   flower_box: ["Blumenkasten", 60, 16],
-  shaft: ["Schacht/Kamin", 40, 40],
+  shaft: ["Schornstein/Schacht", 40, 40],
   stairs_straight: ["Treppe gerade", 100, 280],
   stairs_winder_left: ["Treppe gewendelt, Antritt links", 100, 300],
   stairs_winder_right: ["Treppe gewendelt, Antritt rechts", 100, 300],
@@ -76,6 +76,7 @@ export class Editor {
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
     wallEnd?: Point;
+    bannerBox?: { x: number; y: number; w: number; h: number };
     /** Ausgangslage aller gemeinsam gezogenen Möbel */
     group?: { index: number; x: number; y: number; w?: number; h?: number; rotation?: number }[];
     /** Rand einer Tür oder eines Fensters, der gezogen wird (ändert die Breite) */
@@ -89,6 +90,9 @@ export class Editor {
   /** Gemeinsam ausgewählte Möbel (Indizes), per Strg+Klick oder über eine Gruppe */
   private multi: number[] = [];
   private multiKey = "";
+  private fontData: Record<string, string> = {};
+  /** Wird nach jedem Zeichnen aufgerufen, damit die Bannerfelder mitziehen */
+  onRender?: () => void;
   private multiRot = 0;
   /** Ganze Seite in Plankoordinaten und der gerade gezeigte Ausschnitt (k = Vergrößerung) */
   private base = { x: 0, y: 0, w: 1500, h: 1060 };
@@ -144,6 +148,8 @@ export class Editor {
       groupMake: HTMLButtonElement;
       groupBreak: HTMLButtonElement;
       dimensions: HTMLInputElement;
+      flueOptions: HTMLElement;
+      flues: HTMLInputElement;
       stairDown: HTMLInputElement;
       stairEntry: HTMLInputElement;
       stairEntryField: HTMLElement;
@@ -230,6 +236,20 @@ export class Editor {
       this.render();
     });
     ui.dimensions.addEventListener("change", () => this.render());
+    ui.flues.addEventListener("change", () => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      if (!f || f.type !== "shaft") return;
+      this.remember();
+      const count = Math.max(0, Math.min(12, Math.round(Number(ui.flues.value) || 0)));
+      if (count) {
+        f.flues = count;
+        // Die lange Seite wächst mit, damit jeder Zug Platz hat
+        const short = Math.min(f.w, f.h);
+        if (f.w >= f.h) f.w = Math.max(f.w, short * count);
+        else f.h = Math.max(f.h, short * count);
+      } else delete f.flues;
+      this.render();
+    });
     ui.groupMake.addEventListener("click", () => {
       if (!this.plan || this.multi.length < 2) return;
       this.remember();
@@ -393,6 +413,34 @@ export class Editor {
     return this.plan;
   }
 
+  setFonts(fonts: Record<string, string>) {
+    this.fontData = fonts;
+    this.render();
+  }
+
+  get selection() {
+    return this.selected;
+  }
+
+  /** Banner ändern, mit Eintrag für Rückgängig */
+  editBanner(change: (plan: FloorPlan) => void, select = true) {
+    if (!this.plan) return;
+    this.remember();
+    change(this.plan);
+    if (!this.plan.banner && this.selected?.kind.startsWith("banner")) this.selected = undefined;
+    else if (select && this.plan.banner && !this.selected?.kind.startsWith("banner")) {
+      this.selected = { kind: "banner", index: 0 };
+      this.multi = [];
+    }
+    this.render();
+  }
+
+  selectBannerText(index: number) {
+    this.selected = { kind: "bannertext", index };
+    this.multi = [];
+    this.render();
+  }
+
   /** Neu zeichnen, etwa nachdem der Karteireiter sichtbar wurde */
   refresh() {
     this.render();
@@ -400,7 +448,7 @@ export class Editor {
 
   /** Aktuelles Ergebnis ohne Hervorhebungen, für den Download */
   exportSvg(): string {
-    return this.plan ? renderSvg(this.plan, { dimensions: this.ui.dimensions.checked }) : "";
+    return this.plan ? renderSvg(this.plan, { dimensions: this.ui.dimensions.checked, fonts: this.fontData, embedFonts: true }) : "";
   }
 
   private setTool(tool: Tool) {
@@ -422,6 +470,7 @@ export class Editor {
       if (!this.plan) return;
       this.container.innerHTML = renderSvg(this.plan, {
         selected: this.selected,
+        fonts: this.fontData,
         selectedGroup: this.multi,
         groupFrame: this.multiFrame(),
         dimensions: this.ui.dimensions.checked,
@@ -461,6 +510,8 @@ export class Editor {
       }
       const f = kind === "furniture" && !many ? this.plan.furniture[this.selected!.index] : undefined;
       this.ui.furnOptions.hidden = !f;
+      this.ui.flueOptions.hidden = f?.type !== "shaft";
+      if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(f.flues ?? 0);
       const isStair = !!f?.type.startsWith("stairs");
       this.ui.stairOptions.hidden = !isStair;
       if (f && isStair) {
@@ -483,6 +534,7 @@ export class Editor {
         set(this.ui.furnRot, f.rotation);
       }
       this.placeTrace();
+      this.onRender?.();
     });
   }
 
@@ -727,6 +779,29 @@ export class Editor {
       this.placeTrace();
       return;
     }
+    const hitBanner = this.tool === "select" && this.plan!.banner && (event.target as Element).closest?.("[data-bannertext],[data-banner]");
+    if (hitBanner) {
+      const banner = this.plan!.banner!;
+      const index = hitBanner.getAttribute("data-bannertext");
+      this.multi = [];
+      this.selected = index === null ? { kind: "banner", index: 0 } : { kind: "bannertext", index: Number(index) };
+      const from = index === null ? banner : banner.texts[Number(index)];
+      // Umriss des ganzen Banners in Seitenanteilen, für das Einrasten am Rand
+      const box = (this.container.querySelector('[data-banner="block"]') as SVGGraphicsElement).getBBox();
+      this.drag = {
+        start: p,
+        origin: { x: from.x, y: from.y },
+        moved: false,
+        bannerBox: {
+          x: (box.x - this.base.x) / this.base.w - banner.x,
+          y: (box.y - this.base.y) / this.base.h - banner.y,
+          w: box.width / this.base.w,
+          h: box.height / this.base.h,
+        },
+      };
+      this.render();
+      return;
+    }
     if (this.tool === "select") {
       const handle = this.handleAt(p);
       if (handle) {
@@ -846,6 +921,46 @@ export class Editor {
         this.remember();
         this.drag.moved = true;
         this.drag.edges = snapEdges(this.plan!);
+      }
+      const banner = this.plan!.banner;
+      if (banner && this.selected.kind === "bannertext") {
+        const t = banner.texts[this.selected.index];
+        const H = banner.size * this.base.w;
+        t.x = this.drag.origin.x + dx / H;
+        t.y = this.drag.origin.y + dy / H;
+        this.render();
+        return;
+      }
+      if (banner && this.selected.kind === "banner") {
+        let x = this.drag.origin.x + dx / this.base.w;
+        let y = this.drag.origin.y + dy / this.base.h;
+        const box = this.drag.bannerBox;
+        if (box && !event.ctrlKey && !event.metaKey) {
+          // Am Seitenrand und in der Seitenmitte einrasten
+          const mx = 0.022;
+          const my = (mx * this.base.w) / this.base.h;
+          const near = (v: number, lo: number, size: number, m: number, reach: number) => {
+            let best = v;
+            let dist = reach;
+            for (const target of [m, 0.5 - size / 2, 1 - m - size]) {
+              const d = Math.abs(v + lo - target);
+              if (d < dist) {
+                dist = d;
+                best = target - lo;
+              }
+            }
+            return best;
+          };
+          x = near(x, box.x, box.w, mx, 0.03);
+          y = near(y, box.y, box.h, my, 0.045);
+          // Ohne Strg bleibt der Banner ganz auf dem Blatt
+          x = Math.max(-box.x, Math.min(1 - box.w - box.x, x));
+          y = Math.max(-box.y, Math.min(1 - box.h - box.y, y));
+        }
+        banner.x = x;
+        banner.y = y;
+        this.render();
+        return;
       }
       const snapping = this.ui.snap.checked && !event.altKey;
       const open = this.opening();
@@ -1133,7 +1248,9 @@ export class Editor {
     const sel = this.selected;
     if (!sel || !this.plan || sel.kind === "label") return;
     this.remember();
-    if (sel.kind === "furniture" && this.multi.length > 1) {
+    if (sel.kind === "banner") delete this.plan.banner;
+    else if (sel.kind === "bannertext") this.plan.banner?.texts.splice(sel.index, 1);
+    else if (sel.kind === "furniture" && this.multi.length > 1) {
       for (const i of [...this.multi].sort((a, b) => b - a)) this.plan.furniture.splice(i, 1);
     } else if (sel.kind === "furniture") this.plan.furniture.splice(sel.index, 1);
     else if (sel.kind === "door") this.plan.doors.splice(sel.index, 1);

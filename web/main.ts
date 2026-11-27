@@ -2,6 +2,7 @@ import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { FloorPlan } from "../shared/schema.ts";
 import { Editor } from "./editor.ts";
+import { initBanner } from "./banner.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -504,6 +505,8 @@ const editor = new Editor(graphic, {
   groupMake: $<HTMLButtonElement>("group-make"),
   groupBreak: $<HTMLButtonElement>("group-break"),
   dimensions: $<HTMLInputElement>("dimensions"),
+  flueOptions: $("flueoptions"),
+  flues: $<HTMLInputElement>("flues"),
   stairDown: $<HTMLInputElement>("stair-down"),
   stairEntry: $<HTMLInputElement>("stair-entry"),
   stairEntryField: $("stair-entry-field"),
@@ -743,3 +746,5 @@ $("png").addEventListener("click", async () => {
   URL.revokeObjectURL(url);
   canvas.toBlob((blob) => blob && download(blob, "exposeplan.png"), "image/png");
 });
+
+initBanner(editor);
