@@ -28,6 +28,8 @@ docker build -t floorplan-generator .
 docker run -p 3000:3000 -e ANTHROPIC_API_KEY=... floorplan-generator
 ```
 
+Mit Docker Compose hinter Traefik (Netz `proxy`, Einstiegspunkt `web`): `.env` anlegen, dann `docker compose up -d --build`. Die Domain steht in `docker-compose.yml`.
+
 ## Ohne API testen
 
 `Beispiel anzeigen` in der App oder auf der Kommandozeile:
@@ -43,4 +45,5 @@ npm test
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Schlüssel für die Claude API | keiner |
 | `FLOORPLAN_MODEL` | Modell für die Erkennung | `claude-opus-5-5` |
+| `APP_PASSWORD` | Wenn gesetzt, verlangt die App dieses Passwort (HTTP Basic Auth, Benutzername beliebig) | keiner |
 | `PORT` | Port des Servers | `3000` |

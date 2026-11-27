@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,25 @@ const hasCredentials = () =>
 app.get("/api/status", (_req, res) => {
   res.json({ ready: hasCredentials() });
 });
+
+// Optionaler Zugangsschutz: Ist APP_PASSWORD gesetzt, verlangt die App HTTP Basic Auth
+// (Benutzername beliebig). Schützt das API-Guthaben, wenn die App öffentlich erreichbar ist.
+const password = process.env.APP_PASSWORD;
+if (password) {
+  const expected = crypto.createHash("sha256").update(password).digest();
+  app.use((req, res, next) => {
+    const header = req.headers.authorization ?? "";
+    const decoded = header.startsWith("Basic ")
+      ? Buffer.from(header.slice(6), "base64").toString("utf8")
+      : "";
+    const given = crypto.createHash("sha256").update(decoded.slice(decoded.indexOf(":") + 1)).digest();
+    if (decoded && crypto.timingSafeEqual(given, expected)) {
+      next();
+      return;
+    }
+    res.set("WWW-Authenticate", 'Basic realm="FloorplanGenerator"').status(401).send("Anmeldung erforderlich");
+  });
+}
 
 app.get("/api/example", (_req, res) => {
   res.type("json").send(fs.readFileSync(path.join(root, "examples/wohnung-mitte.json")));
