@@ -42,6 +42,7 @@ const RAIL = `stroke="#6b6462" stroke-width="3.2" fill="none" stroke-linecap="sq
  * `winder`: Das untere Ende liegt seitlich rechts, die ersten Stufen sind um den Pfosten gewendelt.
  * `entry` verlängert diesen Antritt um gerade Stufen, die rechts über die Laufbreite hinausragen.
  */
+const START = `fill="#f4f2ee" stroke="#8d8a86" stroke-width="1.6"`;
 const stairs =
   (winder: boolean, mirror = false): Draw =>
   (w, h, f) => {
@@ -61,7 +62,7 @@ const stairs =
     const UP = down ? STEP : STEP_CUT;
     let s = `<path d="M${n(l)} ${n(t)}H${n(r)}V${n(winder ? base : b)}${winder ? `H${n(r + entry)}V${n(b)}` : ""}H${n(l)}Z" fill="#ebe7df" fill-opacity="0.55"/>`;
     // Durchgezogener unterer Teil
-    s += `<path d="M${n(l)} ${n(cutY)}V${n(b)}H${n(r + entry)}${winder ? "" : `V${n(cutY)}`}" ${STEP}/>`;
+    s += `<path d="M${n(l)} ${n(cutY)}V${n(b)}H${n(r + entry)}V${n(winder ? base : cutY)}" ${STEP}/>`;
     for (let i = winder ? 0 : 1; i <= Math.min(cut, count - 1); i++) {
       const y = base - i * tread;
       s += `<line x1="${n(l)}" y1="${n(y)}" x2="${n(r)}" y2="${n(y)}" ${STEP}/>`;
@@ -96,24 +97,26 @@ const stairs =
       }
       const rad = Math.min(w, side) / 2;
       cx = r - rad;
-      start = [r + Math.max(0, entry - 8), base + rad];
+      // Die Lauflinie beginnt auf der Vorderkante der Antrittsstufe
+      start = [r + entry, base + rad];
       lower = `M${n(start[0])} ${n(start[1])}H${n(r)}A${n(rad)} ${n(rad)} 0 0 1 ${n(cx)} ${n(base)}`;
       s += `<path d="M${n(r)} ${n(cutY)}V${n(base)}${entry ? `H${n(r + entry)}` : ""}" ${RAIL}/>`;
       s += `<circle cx="${n(r + entry)}" cy="${n(base)}" r="4.5" fill="#f4f2ee" stroke="#6b6462" stroke-width="2"/>`;
     } else {
-      start = [0, b - tread * 0.4];
+      start = [0, b];
       lower = `M0 ${n(start[1])}`;
     }
     s += `<path d="${lower}L${n(cx)} ${n(cutY)}" ${STEP}/>`;
     if (!down) s += `<path d="M${n(cx)} ${n(cutY)}V${n(topY)}" ${STEP_CUT}/>`;
     if (down) {
       // Abwärts: Start oben, Pfeilspitze am unteren Ende
-      s += `<circle cx="${n(cx)}" cy="${n(topY)}" r="3" fill="#8d8a86"/>`;
+      s += `<circle cx="${n(cx)}" cy="${n(topY)}" r="5" ${START}/>`;
       s += winder
         ? `<path d="M${n(start[0] - 9)} ${n(start[1] - 7)}L${n(start[0])} ${n(start[1])}L${n(start[0] - 9)} ${n(start[1] + 7)}" ${STEP}/>`
         : `<path d="M-7 ${n(start[1] - 9)}L0 ${n(start[1])}L7 ${n(start[1] - 9)}" ${STEP}/>`;
     } else {
-      s += `<circle cx="${n(start[0])}" cy="${n(start[1])}" r="3" fill="#8d8a86"/>`;
+      // Normgerecht: offener Kreis auf der Vorderkante der untersten Stufe
+      s += `<circle cx="${n(start[0])}" cy="${n(start[1])}" r="5" ${START}/>`;
       s += `<path d="M${n(cx - 7)} ${n(topY + 9)}L${n(cx)} ${n(topY)}L${n(cx + 7)} ${n(topY + 9)}" ${STEP}/>`;
     }
     return mirror ? `<g transform="scale(-1 1)">${s}</g>` : s;
