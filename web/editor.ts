@@ -53,7 +53,7 @@ type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Türen lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
@@ -75,6 +75,8 @@ export class Editor {
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
     wallEnd?: Point;
+    /** Länge der gezogenen Tür und Abstand des Griffpunkts zur Türmitte */
+    door?: { length: number; grab: Point; probe: ReturnType<typeof wallProbe> };
     edges?: { a: Point; b: Point }[];
   };
   private guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
@@ -591,6 +593,20 @@ export class Editor {
         this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, from: { ...f } };
       } else if (sel?.kind === "label") {
         this.drag = { start: p, origin: { ...this.labelRoom(sel.index).label }, moved: false };
+      } else if (sel?.kind === "door") {
+        const d = this.plan!.doors[sel.index];
+        const mid = { x: (d.a.x + d.b.x) / 2, y: (d.a.y + d.b.y) / 2 };
+        // Die Wand wird ohne diese Tür abgetastet, sonst zählt ihre eigene Öffnung nicht als Wand
+        this.drag = {
+          start: p,
+          origin: mid,
+          moved: false,
+          door: {
+            length: Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y),
+            grab: { x: p.x - mid.x, y: p.y - mid.y },
+            probe: wallProbe(this.plan!),
+          },
+        };
       } else if (sel?.kind === "wall") {
         const w = this.plan!.walls[sel.index];
         this.drag = { start: p, origin: { ...w.a }, moved: false, wallEnd: { ...w.b } };
@@ -645,7 +661,9 @@ export class Editor {
         this.drag.edges = snapEdges(this.plan!);
       }
       const snapping = this.ui.snap.checked && !event.altKey;
-      if (this.selected.kind === "wall" && this.drag.wallEnd) {
+      if (this.selected.kind === "door" && this.drag.door) {
+        this.moveDoor(this.selected.index, p, this.drag.door);
+      } else if (this.selected.kind === "wall" && this.drag.wallEnd) {
         const w = this.plan!.walls[this.selected.index];
         w.a = { x: this.drag.origin.x + dx, y: this.drag.origin.y + dy };
         w.b = { x: this.drag.wallEnd.x + dx, y: this.drag.wallEnd.y + dy };
@@ -715,6 +733,50 @@ export class Editor {
       }
     }
     this.render();
+  }
+
+  /**
+   * Setzt eine Tür an die Wandstelle, die dem Zeiger am nächsten liegt. Die Tür richtet sich nach
+   * der Wand aus und schlägt in den Raum auf, auf dessen Seite der Zeiger steht. Die alte Öffnung
+   * schließt sich von selbst, weil Wände überall dort stehen, wo keine Öffnung liegt.
+   */
+  private moveDoor(index: number, p: Point, info: { length: number; probe: ReturnType<typeof wallProbe> }) {
+    const plan = this.plan!;
+    const door = plan.doors[index];
+    let spot: Point | undefined;
+    for (let r = 0; r <= 90 && !spot; r += 3) {
+      for (let i = 0; i < (r ? 16 : 1) && !spot; i++) {
+        const a = (i * Math.PI) / 8;
+        const q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
+        if (info.probe.isWall(q)) spot = q;
+      }
+    }
+    const wall = spot && info.probe.measure(spot);
+    if (!wall) return;
+    const rad = (wall.angle * Math.PI) / 180;
+    let d = { x: Math.cos(rad), y: Math.sin(rad) };
+    // Bisherige Richtung von a nach b möglichst beibehalten, damit der Anschlag nicht springt
+    if (d.x * (door.b.x - door.a.x) + d.y * (door.b.y - door.a.y) < 0) d = { x: -d.x, y: -d.y };
+    // Entlang der Wand auf den Zeiger schieben
+    const t = (p.x - wall.center.x) * d.x + (p.y - wall.center.y) * d.y;
+    const c = { x: wall.center.x + d.x * t, y: wall.center.y + d.y * t };
+    const half = info.length / 2;
+    const end = (sign: number) => ({ x: c.x + d.x * half * sign, y: c.y + d.y * half * sign });
+    // Nur dort absetzen, wo die Wand für die ganze Tür reicht
+    if (![-0.9, 0, 0.9].every((k) => info.probe.isWall({ x: c.x + d.x * half * k, y: c.y + d.y * half * k }))) return;
+    door.a = end(-1);
+    door.b = end(1);
+    const nrm = { x: -d.y, y: d.x };
+    const side = (p.x - c.x) * nrm.x + (p.y - c.y) * nrm.y >= 0 ? 1 : -1;
+    const roomAt = (s: number) => {
+      const q = { x: c.x + nrm.x * s * (wall.thickness / 2 + 12), y: c.y + nrm.y * s * (wall.thickness / 2 + 12) };
+      return plan.rooms.find((r) => r.polygon.length >= 3 && inPolygon(q, r.polygon));
+    };
+    const room = roomAt(side) ?? roomAt(-side);
+    if (room) {
+      door.swingInto = room.id;
+      door.reverse = false;
+    }
   }
 
   /** Verlängert Mauerenden, die kurz vor einer Wand aufhören, bis in diese Wand hinein. */

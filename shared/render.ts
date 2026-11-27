@@ -228,7 +228,7 @@ export function wallProbe(plan: FloorPlan, wallThickness = 30) {
      * Misst an der angeklickten Stelle Dicke und Richtung der Wand: Die Dicke ist die kürzeste
      * Strecke quer durch die Wand, die Wand verläuft senkrecht dazu.
      */
-    measure(p: Point): { thickness: number; angle: number } | undefined {
+    measure(p: Point): { thickness: number; angle: number; center: Point } | undefined {
       if (!isWall(p)) return undefined;
       const extent = (deg: number) => {
         const rad = (deg * Math.PI) / 180;
@@ -259,7 +259,19 @@ export function wallProbe(plan: FloorPlan, wallThickness = 30) {
       let angle = (across + 90) % 180;
       // Fast achsparallele Wände exakt ausrichten
       for (const exact of [0, 90, 180]) if (Math.abs(angle - exact) <= 4) angle = exact % 180;
-      return { thickness: Math.round((extent(across) + 0.5) * 2) / 2, angle };
+      // Mitte der Wand quer zur Wandrichtung
+      const rad = (across * Math.PI) / 180;
+      const d = { x: Math.cos(rad), y: Math.sin(rad) };
+      let lo = 0;
+      let hi = 0;
+      while (lo > -150 && isWall({ x: p.x + d.x * (lo - 0.5), y: p.y + d.y * (lo - 0.5) })) lo -= 0.5;
+      while (hi < 150 && isWall({ x: p.x + d.x * (hi + 0.5), y: p.y + d.y * (hi + 0.5) })) hi += 0.5;
+      const mid = (lo + hi) / 2;
+      return {
+        thickness: Math.round((hi - lo + 0.5) * 2) / 2,
+        angle,
+        center: { x: p.x + d.x * mid, y: p.y + d.y * mid },
+      };
     },
   };
 }
