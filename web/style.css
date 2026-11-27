@@ -94,3 +94,4 @@ body.wide #result { margin-bottom: 0; padding: 12px; }
 .view3d { padding: 12px; margin-bottom: 0; }
 .stage3d { height: calc(100vh - 110px); min-height: 360px; border: 1px solid var(--line); }
 .stage3d canvas { display: block; }
+.field select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; max-width: 170px; }

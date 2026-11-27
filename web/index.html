@@ -96,9 +96,24 @@
           <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
           <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten</label>
         </div>
+        <div id="groupoptions" class="toolbar sub" hidden>
+          <span id="group-count" class="seglabel"></span>
+          <button id="group-make" class="secondary" type="button">Gruppieren</button>
+          <button id="group-break" class="secondary" type="button">Gruppe lösen</button>
+        </div>
         <div id="stairoptions" class="toolbar sub" hidden>
+          <label class="field">Form
+            <select id="stair-type">
+              <option value="stairs_straight">gerade</option>
+              <option value="stairs_winder_left">gewendelt, Antritt links</option>
+              <option value="stairs_winder_right">gewendelt, Antritt rechts</option>
+            </select>
+          </label>
           <label class="check"><input id="stair-down" type="checkbox" /> Treppe führt nach unten</label>
           <label id="stair-entry-field" class="field" title="Gerade Stufen, die neben dem Pfosten seitlich über die Laufbreite hinausragen">Antritt seitlich <input id="stair-entry" type="number" min="0" max="400" step="1" /> cm</label>
+        </div>
+        <div class="toolbar">
+          <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen</label>
         </div>
         <div id="tracecontrols" class="toolbar" hidden>
           <label class="slider">Pauspapier

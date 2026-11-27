@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { applyOpeningWidths, FloorPlan } from "../shared/schema.ts";
+import { applyOpeningWidths, FloorPlan, RecognizedPlan } from "../shared/schema.ts";
 
 const MODEL = process.env.FLOORPLAN_MODEL ?? "claude-opus-5-5";
 
@@ -129,7 +129,7 @@ export async function analyzeFloorPlan(input: AnalyzeInput): Promise<AnalyzeResu
         model: MODEL,
         max_tokens: 64000,
         thinking: { type: "adaptive" },
-        output_config: { effort: "high", format: zodOutputFormat(FloorPlan) },
+        output_config: { effort: "high", format: zodOutputFormat(RecognizedPlan) },
         system: SYSTEM,
         messages: [
           {

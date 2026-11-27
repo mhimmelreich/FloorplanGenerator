@@ -14,6 +14,10 @@ export interface RenderOptions {
   selected?: Selection;
   /** Hilfslinie des Editors beim Ziehen einer Mauer. */
   guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
+  /** Mehrere gemeinsam ausgewählte Möbel (Indizes). Ab zwei werden nur Rahmen gezeigt, keine Griffe. */
+  selectedGroup?: number[];
+  /** Bemaßung einblenden: Maßketten oben und links, Fläche unter dem Raumnamen. */
+  dimensions?: boolean;
   /** Vergrößerung im Editor: Griffe bleiben auf dem Bildschirm gleich groß. */
   zoom?: number;
 }
@@ -608,10 +612,87 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end">${esc(note)}</text>`,
     );
   }
+  if (options.dimensions) {
+    // Maße wie auf Bauplänen: unter einem Meter in cm, darüber in m
+    const fmt = (v: number) => {
+      const r = Math.round(v * 2) / 2;
+      return r < 100 ? String(r).replace(".", ",") : (r / 100).toFixed(2).replace(".", ",");
+    };
+    const ink = `stroke="#4a4a4a" stroke-width="${n(u * 0.09)}" fill="none"`;
+    const tick = u * 0.45;
+    const dfs = u * 0.95;
+    const box = (r: Room) => ({
+      x0: Math.min(...r.polygon.map((p) => p.x)),
+      x1: Math.max(...r.polygon.map((p) => p.x)),
+      y0: Math.min(...r.polygon.map((p) => p.y)),
+      y1: Math.max(...r.polygon.map((p) => p.y)),
+    });
+    const boxes = geo.indoor.map(box);
+    if (boxes.length) {
+      const gx0 = Math.min(...boxes.map((b) => b.x0));
+      const gx1 = Math.max(...boxes.map((b) => b.x1));
+      const gy0 = Math.min(...boxes.map((b) => b.y0));
+      const gy1 = Math.max(...boxes.map((b) => b.y1));
+      /** Eine Maßkette entlang x (horizontal) oder y über die Stützstellen `stops` */
+      const chain = (stops: number[], at: number, horizontal: boolean) => {
+        const pts = [...new Set(stops.map((v) => Math.round(v * 2) / 2))].sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > 2);
+        if (pts.length < 2) return;
+        const P = (v: number, off = 0) => (horizontal ? `${n(v)} ${n(at + off)}` : `${n(at + off)} ${n(v)}`);
+        out.push(`<path d="M${P(pts[0])}L${P(pts[pts.length - 1])}" ${ink}/>`);
+        for (const v of pts) {
+          out.push(
+            horizontal
+              ? `<path d="M${n(v - tick)} ${n(at + tick)}L${n(v + tick)} ${n(at - tick)}M${n(v)} ${n(at - tick * 1.4)}V${n(at + tick * 1.4)}" ${ink}/>`
+              : `<path d="M${n(at - tick)} ${n(v + tick)}L${n(at + tick)} ${n(v - tick)}M${n(at - tick * 1.4)} ${n(v)}H${n(at + tick * 1.4)}" ${ink}/>`,
+          );
+        }
+        for (let i = 1; i < pts.length; i++) {
+          const mid = (pts[i] + pts[i - 1]) / 2;
+          const text = fmt(pts[i] - pts[i - 1]);
+          // Sehr kurze Abschnitte (Wandstärken) bekommen kleinere Schrift
+          const size = pts[i] - pts[i - 1] < dfs * 2.2 ? dfs * 0.72 : dfs;
+          out.push(
+            horizontal
+              ? `<text x="${n(mid)}" y="${n(at - u * 0.45)}" font-size="${n(size)}" fill="#3a3a3a" text-anchor="middle">${text}</text>`
+              : `<text transform="translate(${n(at - u * 0.45)} ${n(mid)}) rotate(-90)" font-size="${n(size)}" fill="#3a3a3a" text-anchor="middle">${text}</text>`,
+          );
+        }
+      };
+      // Innere Kette: Räume an der jeweiligen Außenwand samt Wandstärken. Äußere Kette: Gesamtmaß.
+      const top = boxes.filter((b) => b.y0 <= gy0 + 60);
+      const left = boxes.filter((b) => b.x0 <= gx0 + 60);
+      const topY = Math.min(minY, gy0 - t);
+      chain([gx0 - t, gx1 + t, ...top.flatMap((b) => [b.x0, b.x1])], topY - u * 2.4, true);
+      chain([gx0 - t, gx1 + t], topY - u * 4.6, true);
+      chain([gy0 - t, gy1 + t, ...left.flatMap((b) => [b.y0, b.y1])], gx0 - t - u * 1.6, false);
+      chain([gy0 - t, gy1 + t], gx0 - t - u * 3.4, false);
+    }
+    // Raumflächen unter den Raumnamen
+    for (const r of rooms) {
+      if (!r.name.trim()) continue;
+      let area = 0;
+      r.polygon.forEach((a, i) => {
+        const b = r.polygon[(i + 1) % r.polygon.length];
+        area += a.x * b.y - b.x * a.y;
+      });
+      const p = inPolygon(r.label, r.polygon) ? r.label : centroid(r.polygon);
+      out.push(
+        `<text x="${n(p.x)}" y="${n(p.y + fs * 1.05)}" font-size="${n(fs * 0.62)}" fill="#3a3a3a" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#ffffff" stroke-opacity="0.55" stroke-width="${n(fs * 0.16)}">${(Math.abs(area) / 2e4).toFixed(1).replace(".", ",")} m²</text>`,
+      );
+    }
+  }
   // Hervorhebungen des Editors
   const mark = `fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.22)}" stroke-dasharray="${n(u * 0.7)} ${n(u * 0.5)}"`;
   const sel = options.selected;
-  if (sel?.kind === "furniture" && plan.furniture[sel.index]) {
+  const many = (options.selectedGroup ?? []).filter((i) => plan.furniture[i]);
+  if (many.length > 1) {
+    for (const i of many) {
+      const f = plan.furniture[i];
+      out.push(
+        `<rect x="${n(-f.w / 2)}" y="${n(-f.h / 2)}" width="${n(f.w)}" height="${n(f.h)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" fill="#2f7fd1" fill-opacity="0.1" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}"/>`,
+      );
+    }
+  } else if (sel?.kind === "furniture" && plan.furniture[sel.index]) {
     const f = plan.furniture[sel.index];
     const hu = u / (options.zoom ?? 1);
     const hs = furnitureHandles(f, hu);

@@ -53,7 +53,7 @@ type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, drehen und gruppieren lassen. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
@@ -75,6 +75,8 @@ export class Editor {
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
     wallEnd?: Point;
+    /** Ausgangslage aller gemeinsam gezogenen Möbel */
+    group?: { index: number; x: number; y: number }[];
     /** Rand einer Tür oder eines Fensters, der gezogen wird (ändert die Breite) */
     openingEnd?: "a" | "b";
     /** Länge der gezogenen Tür und Abstand des Griffpunkts zur Türmitte */
@@ -83,6 +85,8 @@ export class Editor {
   };
   private guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
   private tipFrame = 0;
+  /** Gemeinsam ausgewählte Möbel (Indizes), per Strg+Klick oder über eine Gruppe */
+  private multi: number[] = [];
   /** Ganze Seite in Plankoordinaten und der gerade gezeigte Ausschnitt (k = Vergrößerung) */
   private base = { x: 0, y: 0, w: 1500, h: 1060 };
   private zoom = { k: 1, x: 0, y: 0 };
@@ -131,6 +135,12 @@ export class Editor {
       furnRot: HTMLInputElement;
       snap: HTMLInputElement;
       stairOptions: HTMLElement;
+      stairType: HTMLSelectElement;
+      groupOptions: HTMLElement;
+      groupCount: HTMLElement;
+      groupMake: HTMLButtonElement;
+      groupBreak: HTMLButtonElement;
+      dimensions: HTMLInputElement;
       stairDown: HTMLInputElement;
       stairEntry: HTMLInputElement;
       stairEntryField: HTMLElement;
@@ -208,6 +218,28 @@ export class Editor {
       const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
       return f?.type.startsWith("stairs") ? f : undefined;
     };
+    ui.stairType.addEventListener("change", () => {
+      const f = stair();
+      if (!f) return;
+      this.remember();
+      f.type = ui.stairType.value as FurnitureType;
+      if (f.type === "stairs_straight") f.entry = 0;
+      this.render();
+    });
+    ui.dimensions.addEventListener("change", () => this.render());
+    ui.groupMake.addEventListener("click", () => {
+      if (!this.plan || this.multi.length < 2) return;
+      this.remember();
+      const id = Math.max(0, ...this.plan.furniture.map((f) => f.group ?? 0)) + 1;
+      for (const i of this.multi) this.plan.furniture[i].group = id;
+      this.render();
+    });
+    ui.groupBreak.addEventListener("click", () => {
+      if (!this.plan) return;
+      this.remember();
+      for (const i of this.multi) delete this.plan.furniture[i].group;
+      this.render();
+    });
     ui.stairDown.addEventListener("change", () => {
       const f = stair();
       if (!f) return;
@@ -365,7 +397,7 @@ export class Editor {
 
   /** Aktuelles Ergebnis ohne Hervorhebungen, für den Download */
   exportSvg(): string {
-    return this.plan ? renderSvg(this.plan) : "";
+    return this.plan ? renderSvg(this.plan, { dimensions: this.ui.dimensions.checked }) : "";
   }
 
   private setTool(tool: Tool) {
@@ -374,7 +406,10 @@ export class Editor {
     for (const button of this.ui.tools) button.classList.toggle("active", button.dataset.tool === tool);
     this.ui.hint.textContent = HINTS[tool];
     this.container.style.cursor = tool === "select" ? "default" : tool === "trace" ? "move" : "crosshair";
-    if (tool !== "select") this.selected = undefined;
+    if (tool !== "select") {
+      this.selected = undefined;
+      this.multi = [];
+    }
     this.render();
   }
 
@@ -382,7 +417,13 @@ export class Editor {
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
       if (!this.plan) return;
-      this.container.innerHTML = renderSvg(this.plan, { selected: this.selected, guide: this.guide, zoom: this.zoom.k });
+      this.container.innerHTML = renderSvg(this.plan, {
+        selected: this.selected,
+        selectedGroup: this.multi,
+        dimensions: this.ui.dimensions.checked,
+        guide: this.guide,
+        zoom: this.zoom.k,
+      });
       const full = this.container.querySelector("svg")!.viewBox.baseVal;
       this.base = { x: full.x, y: full.y, w: full.width, h: full.height };
       this.applyZoom();
@@ -405,12 +446,22 @@ export class Editor {
       for (const button of this.ui.wallPresets) {
         button.classList.toggle("active", Number(button.dataset.t) === Number(this.ui.wallThickness.value));
       }
-      const f = kind === "furniture" ? this.plan.furniture[this.selected!.index] : undefined;
+      this.multi = this.multi.filter((i) => this.plan!.furniture[i]);
+      const many = this.multi.length > 1;
+      this.ui.groupOptions.hidden = !many;
+      if (many) {
+        const grouped = this.multi.every((i) => this.plan!.furniture[i].group !== undefined && this.plan!.furniture[i].group === this.plan!.furniture[this.multi[0]].group);
+        this.ui.groupCount.textContent = `${this.multi.length} Möbel gewählt`;
+        this.ui.groupMake.disabled = grouped;
+        this.ui.groupBreak.disabled = !this.multi.some((i) => this.plan!.furniture[i].group !== undefined);
+      }
+      const f = kind === "furniture" && !many ? this.plan.furniture[this.selected!.index] : undefined;
       this.ui.furnOptions.hidden = !f;
       const isStair = !!f?.type.startsWith("stairs");
       this.ui.stairOptions.hidden = !isStair;
       if (f && isStair) {
         this.ui.stairDown.checked = !!f.down;
+        this.ui.stairType.value = f.type;
         this.ui.stairEntryField.hidden = !f.type.startsWith("stairs_winder");
         if (document.activeElement !== this.ui.stairEntry) this.ui.stairEntry.value = String(Math.round(f.entry ?? 0));
       }
@@ -441,6 +492,7 @@ export class Editor {
     if (!last) return;
     this.plan = JSON.parse(last);
     this.selected = undefined;
+    this.multi = [];
     this.render();
   }
 
@@ -485,7 +537,7 @@ export class Editor {
 
   /** Griff des ausgewählten Möbels unter dem Zeiger */
   private handleAt(p: Point): Handle | undefined {
-    if (this.selected?.kind !== "furniture" || !this.plan) return undefined;
+    if (this.selected?.kind !== "furniture" || !this.plan || this.multi.length > 1) return undefined;
     const f = this.plan.furniture[this.selected.index];
     const u = this.unit() / this.zoom.k;
     const hs = furnitureHandles(f, u);
@@ -676,11 +728,33 @@ export class Editor {
           return;
         }
       }
+      const before = this.selected;
       this.selected = this.hit(p);
       const sel = this.selected;
+      if (sel?.kind !== "furniture") this.multi = [];
       if (sel?.kind === "furniture") {
-        const f = this.plan!.furniture[sel.index];
-        this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, from: { ...f } };
+        const all = this.plan!.furniture;
+        const f = all[sel.index];
+        // Zur Gruppe gehörende Möbel werden immer zusammen gewählt
+        const members = f.group === undefined ? [sel.index] : all.flatMap((o, i) => (o.group === f.group ? [i] : []));
+        if (event.ctrlKey || event.metaKey) {
+          const base = this.multi.length ? this.multi : before?.kind === "furniture" ? [before.index] : [];
+          this.multi = members.every((i) => base.includes(i))
+            ? base.filter((i) => !members.includes(i))
+            : [...new Set([...base, ...members])];
+          this.drag = undefined;
+          if (!this.multi.length) this.selected = undefined;
+          this.render();
+          return;
+        }
+        if (!this.multi.includes(sel.index)) this.multi = members.length > 1 ? members : [];
+        this.drag = {
+          start: p,
+          origin: { x: f.x, y: f.y },
+          moved: false,
+          from: { ...f },
+          group: this.multi.length > 1 ? this.multi.map((i) => ({ index: i, x: all[i].x, y: all[i].y })) : undefined,
+        };
       } else if (sel?.kind === "label") {
         this.drag = { start: p, origin: { ...this.labelRoom(sel.index).label }, moved: false };
       } else if (sel?.kind === "door" || sel?.kind === "window") {
@@ -776,7 +850,12 @@ export class Editor {
         const f = this.plan!.furniture[this.selected.index];
         const from = this.drag.from!;
         const handle = this.drag.handle;
-        if (!handle) {
+        if (this.drag.group) {
+          for (const g of this.drag.group) {
+            this.plan!.furniture[g.index].x = Math.round(g.x + dx);
+            this.plan!.furniture[g.index].y = Math.round(g.y + dy);
+          }
+        } else if (!handle) {
           f.x = Math.round(from.x + dx);
           f.y = Math.round(from.y + dy);
           if (snapping) this.snapToWalls(f, this.drag.edges!);
@@ -928,12 +1007,28 @@ export class Editor {
     this.remember();
     this.plan.furniture.push({ type, x: Math.round(c.x), y: Math.round(c.y), w, h, rotation: 0, entry: 0, down: false });
     this.selected = { kind: "furniture", index: this.plan.furniture.length - 1 };
+    this.multi = [];
     this.setTool("select");
   }
 
   private rotate() {
     if (this.selected?.kind !== "furniture" || !this.plan) return;
     this.remember();
+    if (this.multi.length > 1) {
+      // Gemeinsam um den Mittelpunkt der Auswahl drehen
+      const items = this.multi.map((i) => this.plan!.furniture[i]);
+      const cx = items.reduce((sum, o) => sum + o.x, 0) / items.length;
+      const cy = items.reduce((sum, o) => sum + o.y, 0) / items.length;
+      for (const o of items) {
+        const dx = o.x - cx;
+        const dy = o.y - cy;
+        o.x = Math.round(cx - dy);
+        o.y = Math.round(cy + dx);
+        o.rotation = (o.rotation + 90) % 360;
+      }
+      this.render();
+      return;
+    }
     const f = this.plan.furniture[this.selected.index];
     f.rotation = (Math.round(f.rotation / 90) * 90 + 90) % 360;
     this.render();
@@ -963,11 +1058,14 @@ export class Editor {
     const sel = this.selected;
     if (!sel || !this.plan || sel.kind === "label") return;
     this.remember();
-    if (sel.kind === "furniture") this.plan.furniture.splice(sel.index, 1);
+    if (sel.kind === "furniture" && this.multi.length > 1) {
+      for (const i of [...this.multi].sort((a, b) => b - a)) this.plan.furniture.splice(i, 1);
+    } else if (sel.kind === "furniture") this.plan.furniture.splice(sel.index, 1);
     else if (sel.kind === "door") this.plan.doors.splice(sel.index, 1);
     else if (sel.kind === "window") this.plan.windows.splice(sel.index, 1);
     else this.plan.walls.splice(sel.index, 1);
     this.selected = undefined;
+    this.multi = [];
     this.render();
   }
 }

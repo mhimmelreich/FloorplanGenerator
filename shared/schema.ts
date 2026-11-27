@@ -119,6 +119,8 @@ export const Furniture = z.object({
   down: z
     .boolean()
     .describe("Nur für Treppen: true, wenn die Treppe von diesem Geschoss nach unten führt. Sonst false."),
+  /** Nur im Editor: Möbel mit derselben Nummer gehören zu einer Gruppe. */
+  group: z.number().optional(),
 });
 
 export const FloorPlan = z.object({
@@ -194,3 +196,6 @@ export function upgradePlan(raw: unknown): FloorPlan {
   p.furniture = (p.furniture ?? []).map((f: any) => ({ entry: 0, down: false, ...f }));
   return applyOpeningWidths(FloorPlan.parse(p));
 }
+
+/** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
+export const RecognizedPlan = FloorPlan.extend({ furniture: z.array(Furniture.omit({ group: true })) });
