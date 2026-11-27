@@ -887,19 +887,22 @@ export class Editor {
     for (const [i, w] of plan.walls.entries()) {
       if (distToSegment(p, w.a, w.b) <= w.thickness / 2 + 4) return { kind: "wall", index: i };
     }
-    // Raumwände: nächste Raumkante, wenn der Klick auf der Wand und nicht in einem Raum liegt
-    if (!plan.rooms.some((r) => r.type !== "balcony" && r.polygon.length >= 3 && inPolygon(p, r.polygon))) {
-      let edge: { index: number; dist: number } | undefined;
-      for (const [ri, r] of plan.rooms.entries()) {
-        if (r.polygon.length < 3) continue;
-        const reach = r.type === "balcony" ? 8 : 32;
-        r.polygon.forEach((a, i) => {
-          const dist = distToSegment(p, a, r.polygon[(i + 1) % r.polygon.length]);
-          if (dist <= reach && (!edge || dist < edge.dist)) edge = { index: ri * 1000 + i, dist };
-        });
-      }
-      if (edge) return { kind: "edge", index: (edge as { index: number }).index };
+    // Raumwände: nächste Raumkante. Auf der Wand großzügig, im Raum nur dicht an der Kante,
+    // damit auch dünne Innenwände zu greifen sind.
+    const inside = plan.rooms.some((r) => r.type !== "balcony" && r.polygon.length >= 3 && inPolygon(p, r.polygon));
+    const onDoor = plan.doors.findIndex((d) => distToSegment(p, d.a, d.b) <= 10);
+    if (onDoor >= 0) return { kind: "door", index: onDoor };
+    if (inside && best) return { kind: "door", index: best.index };
+    let edge: { index: number; dist: number } | undefined;
+    for (const [ri, r] of plan.rooms.entries()) {
+      if (r.polygon.length < 3) continue;
+      const reach = inside ? Math.max(8, this.unit()) : r.type === "balcony" ? 8 : 32;
+      r.polygon.forEach((a, i) => {
+        const dist = distToSegment(p, a, r.polygon[(i + 1) % r.polygon.length]);
+        if (dist <= reach && (!edge || dist < edge.dist)) edge = { index: ri * 1000 + i, dist };
+      });
     }
+    if (edge) return { kind: "edge", index: (edge as { index: number }).index };
     return best ? { kind: "door", index: best.index } : undefined;
   }
 
@@ -1118,6 +1121,10 @@ export class Editor {
       return;
     }
     if (this.tool === "wall-add") this.showWallTip(event, p);
+    // Zeigt an, dass sich die Wand unter dem Zeiger greifen und verschieben lässt
+    if (this.tool === "select" && !this.drag && !this.guide) {
+      this.container.style.cursor = this.hit(p)?.kind === "edge" ? "move" : "default";
+    }
     if (this.guide) {
       if (Math.hypot(p.x - this.guide.a.x, p.y - this.guide.a.y) > 15) this.guideMoved = true;
       this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.shiftKey);
