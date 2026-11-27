@@ -22,7 +22,7 @@ header p { margin: 0 0 24px; color: var(--muted); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
 .toolbar button { padding: 7px 12px; }
 .toolbar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
-button.tool.active { background: var(--accent); color: #fff; }
+button.tool.active, button.rtool.active { background: var(--accent); color: #fff; }
 .stage { line-height: 0; user-select: none; touch-action: none; cursor: crosshair; border: 1px solid var(--line); }
 .stage canvas { width: 100%; height: auto; }
 .notes { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
@@ -41,3 +41,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .status.error { background: #fbeaea; color: #8a2a2a; }
 .graphic { border: 1px solid var(--line); line-height: 0; }
 .graphic svg { width: 100%; height: auto; }
+.toolbar select { padding: 7px 10px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; color: var(--accent); background: #fff; }
+.graphic { user-select: none; touch-action: none; }
+.cost { margin: 10px 0 0; }

@@ -62,9 +62,17 @@ export const Room = z.object({
 export const Door = z.object({
   a: Point.describe("Erster Rand der Türöffnung, auf der Wandachse"),
   b: Point.describe("Zweiter Rand der Türöffnung, auf der Wandachse"),
-  hinge: z.enum(["a", "b"]).describe("An welchem Rand das Türblatt angeschlagen ist"),
+  symbol: z
+    .enum(["arc", "triangle", "leaf", "none"])
+    .describe(
+      "Wie die Tür im Plan gezeichnet ist: 'arc' Viertelkreis, 'triangle' Dreieck aus Türblatt und Diagonale, 'leaf' nur ein schräges Türblatt, 'none' nicht eingezeichnet",
+    ),
+  hinge: z.enum(["a", "b"]).describe("An welchem Rand das Türblatt angeschlagen ist (Bandseite)"),
   swingInto: z.string().describe("id des Raums, in den die Tür aufschlägt"),
   entrance: z.boolean().describe("true für die Wohnungs- bzw. Hauseingangstür"),
+  reverse: z
+    .boolean()
+    .describe("Immer false. Wird nur bei der Nachbearbeitung gesetzt, um die Aufschlagrichtung umzukehren."),
 });
 
 export const Window = z.object({
@@ -75,6 +83,12 @@ export const Window = z.object({
 export const Passage = z.object({
   a: Point,
   b: Point,
+});
+
+export const Wall = z.object({
+  a: Point,
+  b: Point,
+  thickness: z.number().describe("Wandstärke in cm, üblich 11.5"),
 });
 
 export const Furniture = z.object({
@@ -96,6 +110,11 @@ export const FloorPlan = z.object({
   passages: z
     .array(Passage)
     .describe("Wandöffnungen ohne Tür zwischen zwei Räumen"),
+  walls: z
+    .array(Wall)
+    .describe(
+      "Zusätzliche Wandstücke, die sich nicht aus Lücken zwischen Räumen ergeben, z. B. freistehende Wandscheiben. Meist leer.",
+    ),
   furniture: z.array(Furniture),
 });
 
@@ -103,6 +122,7 @@ export type Point = z.infer<typeof Point>;
 export type Room = z.infer<typeof Room>;
 export type Door = z.infer<typeof Door>;
 export type Window = z.infer<typeof Window>;
+export type Wall = z.infer<typeof Wall>;
 export type Passage = z.infer<typeof Passage>;
 export type Furniture = z.infer<typeof Furniture>;
 export type FloorPlan = z.infer<typeof FloorPlan>;

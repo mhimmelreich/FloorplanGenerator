@@ -8,7 +8,7 @@ Wandelt einen technischen Grundriss (PDF, Scan oder Foto) automatisch in eine Ex
 
 1. **Erkennung** (`server/analyze.ts`): Ein Vision-Modell der Claude API liest den Plan und liefert ein strukturiertes Modell in Zentimetern: Räume, Türen, Fenster, Durchgänge, Möbel (`shared/schema.ts`).
 2. **Rendering** (`shared/render.ts`, `shared/furniture.ts`): Ein deterministischer Renderer zeichnet daraus ein SVG im Format DIN A4 quer. Wände entstehen aus den Lücken zwischen den Räumen, ungenau angegebene Öffnungen werden in die Wand eingepasst. Alle Möbelsymbole und Bodenbeläge sind selbst gezeichnet.
-3. **Web-App** (`web/`): Plan hochladen, bei Bedarf um 90° drehen oder per Referenzlinie ausrichten, den zu erkennenden Bereich mit einem Polygonlasso markieren, Abweichungen vom Plan als nummerierte Anmerkungen setzen (sie gehen als Vorgaben an die Erkennung), Grafik als PNG oder SVG herunterladen.
+3. **Web-App** (`web/`): Plan hochladen, bei Bedarf um 90° drehen oder per Referenzlinie ausrichten, den zu erkennenden Bereich mit einem Polygonlasso markieren, Abweichungen vom Plan als nummerierte Anmerkungen setzen (sie gehen als Vorgaben an die Erkennung), Ergebnis nachbearbeiten (Möbel verschieben, drehen, löschen, hinzufügen; Mauern einziehen oder entfernen; Anschlag und Aufschlag von Türen wechseln), Grafik als PNG oder SVG herunterladen. Zu jeder Generierung zeigt die App die API-Kosten.
 
 ## Starten
 

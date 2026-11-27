@@ -1,7 +1,7 @@
 import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { FloorPlan } from "../shared/schema.ts";
-import { renderSvg } from "../shared/render.ts";
+import { Editor } from "./editor.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -40,7 +40,6 @@ let notes: { p: P; text: string }[] = [];
 /** Referenzlinie, während sie gezogen wird */
 let line: { a: P; b: P } | undefined;
 let hover: P | undefined;
-let svg = "";
 
 const HINTS: Record<Mode, string> = {
   line: "Ziehe eine Linie entlang einer Wand, die waagerecht oder senkrecht sein soll. Der Plan wird danach ausgerichtet.",
@@ -359,7 +358,7 @@ function renderNotes(focus?: number) {
  * Liefert das Bild für die Erkennung: auf den gewählten Bereich beschnitten, außerhalb weiß,
  * Anmerkungen als rote Nummern eingezeichnet, lange Kante höchstens 2400 px.
  */
-function preparedImage(): { image: string; notes: { number: number; text: string }[] } {
+function preparedImage(): { image: string; overview?: string; notes: { number: number; text: string }[] } {
   const src = work!;
   const area = lassoClosed ? lasso : [];
   const xs = area.length ? area.map((p) => p.x) : [0, 1];
@@ -393,15 +392,65 @@ function preparedImage(): { image: string; notes: { number: number; text: string
   for (const note of used) drawMarker(ctx, at(note.p)[0], at(note.p)[1], r, note.number);
   return {
     image: canvas.toDataURL("image/jpeg", 0.92),
+    overview: area.length ? overviewImage(area) : undefined,
     notes: used.map((note) => ({ number: note.number, text: note.text.trim() })),
   };
 }
 
+/**
+ * Der ganze Plan als Übersicht mit blau umrandetem Zielbereich. So bleiben Maßketten,
+ * die außerhalb des Bereichs liegen, für die Erkennung als Referenz lesbar.
+ */
+function overviewImage(area: P[]): string {
+  const src = work!;
+  const scale = Math.min(1, 2400 / Math.max(src.width, src.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(src.width * scale);
+  canvas.height = Math.round(src.height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  ctx.beginPath();
+  area.forEach((p, i) =>
+    i ? ctx.lineTo(p.x * canvas.width, p.y * canvas.height) : ctx.moveTo(p.x * canvas.width, p.y * canvas.height),
+  );
+  ctx.closePath();
+  ctx.strokeStyle = "#1f6fd6";
+  ctx.lineWidth = Math.max(3, canvas.width / 500);
+  ctx.stroke();
+  return canvas.toDataURL("image/jpeg", 0.88);
+}
+
 // ---------- Erzeugen ----------
 
-function show(plan: FloorPlan) {
-  svg = renderSvg(plan);
-  graphic.innerHTML = svg;
+const editor = new Editor(graphic, {
+  hint: $("edithint"),
+  tools: [...document.querySelectorAll<HTMLButtonElement>("button.rtool")],
+  add: $<HTMLSelectElement>("add"),
+  rotate: $<HTMLButtonElement>("e-rotate"),
+  hinge: $<HTMLButtonElement>("e-hinge"),
+  swing: $<HTMLButtonElement>("e-swing"),
+  remove: $<HTMLButtonElement>("e-remove"),
+  undo: $<HTMLButtonElement>("e-undo"),
+});
+const costLine = $("cost");
+
+interface Cost {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  usd?: number;
+}
+
+function show(plan: FloorPlan, cost?: Cost) {
+  editor.setPlan(plan);
+  costLine.hidden = !cost;
+  if (cost) {
+    const tokens = `${cost.inputTokens.toLocaleString("de-DE")} Eingabe- und ${cost.outputTokens.toLocaleString("de-DE")} Ausgabe-Token, ${cost.model}`;
+    costLine.textContent =
+      cost.usd === undefined
+        ? `API-Verbrauch dieser Generierung: ${tokens}. Für dieses Modell ist kein Preis hinterlegt.`
+        : `API-Kosten dieser Generierung: ${cost.usd.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} US-Dollar (${tokens}).`;
+  }
   result.hidden = false;
   result.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
@@ -458,7 +507,7 @@ goButton.addEventListener("click", async () => {
         continue;
       }
       if (job.status === "done") {
-        show(FloorPlan.parse(job.plan));
+        show(FloorPlan.parse(job.plan), job.cost);
         break;
       }
       if (job.status === "error") throw new Error(job.error ?? "Die Analyse ist fehlgeschlagen.");
@@ -500,12 +549,12 @@ function download(blob: Blob, name: string) {
 }
 
 $("svg").addEventListener("click", () => {
-  download(new Blob([svg], { type: "image/svg+xml" }), "exposeplan.svg");
+  download(new Blob([editor.exportSvg()], { type: "image/svg+xml" }), "exposeplan.svg");
 });
 
 $("png").addEventListener("click", async () => {
   const image = new Image();
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  const url = URL.createObjectURL(new Blob([editor.exportSvg()], { type: "image/svg+xml" }));
   image.src = url;
   await image.decode();
   const canvas = document.createElement("canvas");

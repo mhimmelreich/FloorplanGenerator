@@ -17,12 +17,12 @@
       "polygon": [ { "x": 568.5, "y": -95 }, { "x": 838.5, "y": -95 }, { "x": 838.5, "y": 82.5 }, { "x": 568.5, "y": 82.5 } ] }
   ],
   "doors": [
-    { "a": { "x": 338, "y": 355 }, "b": { "x": 338, "y": 445 }, "hinge": "a", "swingInto": "eltern", "entrance": false },
-    { "a": { "x": 364, "y": 260 }, "b": { "x": 437, "y": 260 }, "hinge": "b", "swingInto": "bad", "entrance": false },
-    { "a": { "x": 704, "y": 344 }, "b": { "x": 778, "y": 344 }, "hinge": "a", "swingInto": "kueche", "entrance": false },
-    { "a": { "x": 857, "y": 368 }, "b": { "x": 857, "y": 456 }, "hinge": "a", "swingInto": "wohnen", "entrance": false },
-    { "a": { "x": 850, "y": 5 }, "b": { "x": 850, "y": 78 }, "hinge": "b", "swingInto": "wohnen", "entrance": false },
-    { "a": { "x": 655, "y": 491 }, "b": { "x": 743, "y": 491 }, "hinge": "b", "swingInto": "flur", "entrance": true }
+    { "a": { "x": 338, "y": 355 }, "b": { "x": 338, "y": 445 }, "symbol": "triangle", "hinge": "a", "swingInto": "eltern", "entrance": false, "reverse": false },
+    { "a": { "x": 364, "y": 260 }, "b": { "x": 437, "y": 260 }, "symbol": "triangle", "hinge": "b", "swingInto": "bad", "entrance": false, "reverse": false },
+    { "a": { "x": 704, "y": 344 }, "b": { "x": 778, "y": 344 }, "symbol": "triangle", "hinge": "b", "swingInto": "kueche", "entrance": false, "reverse": false },
+    { "a": { "x": 857, "y": 368 }, "b": { "x": 857, "y": 456 }, "symbol": "triangle", "hinge": "a", "swingInto": "wohnen", "entrance": false, "reverse": false },
+    { "a": { "x": 850, "y": 5 }, "b": { "x": 850, "y": 78 }, "symbol": "triangle", "hinge": "b", "swingInto": "wohnen", "entrance": false, "reverse": false },
+    { "a": { "x": 655, "y": 491 }, "b": { "x": 743, "y": 491 }, "symbol": "triangle", "hinge": "b", "swingInto": "flur", "entrance": true, "reverse": false }
   ],
   "windows": [
     { "a": { "x": 70, "y": -15 }, "b": { "x": 258, "y": -15 } },
@@ -33,6 +33,7 @@
   "passages": [
     { "a": { "x": 350, "y": 344 }, "b": { "x": 455, "y": 344 } }
   ],
+  "walls": [],
   "furniture": [
     { "type": "bed_double", "x": 102, "y": 180, "w": 190, "h": 204, "rotation": 270 },
     { "type": "nightstand", "x": 22, "y": 62, "w": 44, "h": 44, "rotation": 0 },

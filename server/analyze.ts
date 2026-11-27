@@ -9,6 +9,9 @@ const SYSTEM = `Du bist ein Fachmann für das Lesen von Bauplänen. Du erhältst
 # Welche Einheit
 Der Nutzer hat den zu erkennenden Bereich meist schon ausgeschnitten, alles außerhalb ist weiß. Zeigt das Bild trotzdem mehrere Wohnungen, übertrage nur eine: die vollständig sichtbare Wohnung, die der Bildmitte am nächsten liegt. Zu einer Wohnung gehören alle Räume, die über ihre Eingangstür erreichbar sind, einschließlich Balkon oder Terrasse. Treppenhaus und Nachbarwohnungen gehören nicht dazu.
 
+# Übersicht und Ausschnitt
+Erhältst du zwei Bilder, zeigt das erste den ganzen Plan mit blau umrandetem Zielbereich und das zweite diesen Bereich vergrößert. Übertrage nur, was im Zielbereich liegt. Die Maßketten, Achsen und Beschriftungen außerhalb des Zielbereichs (meist am Rand des Plans) gehören aber dazu: Ordne sie über die Maßhilfslinien den Wänden des Zielbereichs zu und nutze sie für Raumgrößen und Wandstärken.
+
 # Anmerkungen des Nutzers
 Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat sie gesetzt, um an dieser Stelle eine Abweichung des tatsächlichen Zustands vom Plan zu erläutern, der Text zu jeder Nummer steht in der Nachricht. Diese Angaben haben Vorrang vor der Zeichnung: Steht dort zum Beispiel "Wand entfernt", lege die beiden Räume zu einem zusammen, bei "Tür zugemauert" lässt du die Tür weg, bei "ist jetzt Arbeitszimmer" änderst du Name, Typ und Möblierung. Die Kreise selbst überträgst du nicht.
 
@@ -29,7 +32,13 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 
 # Türen, Fenster, Durchgänge
 - "a" und "b" sind die beiden Ränder der Öffnung und liegen auf der Mittelachse der Wand, in der die Öffnung sitzt.
-- Türen: "hinge" nennt den Rand mit dem Anschlag, "swingInto" den Raum, in den das Türblatt aufschlägt. Lies beides aus der eingezeichneten Aufschlagslinie ab. Die Wohnungseingangstür bekommt "entrance": true, alle anderen false. Balkontüren sind Türen.
+- Türen: "hinge" nennt den Rand mit dem Anschlag (Bandseite, dort ist das Türblatt befestigt), "swingInto" den Raum, in den das Türblatt aufschlägt. Die Wohnungseingangstür bekommt "entrance": true, alle anderen false. Balkontüren sind Türen. "reverse" ist immer false.
+- Den Anschlag liest du aus dem Türsymbol ab. Sieh dir dafür jede Tür einzeln genau an und halte in "symbol" fest, welche Darstellung du siehst. Der häufigste Fehler ist, bei der Dreiecksdarstellung die falsche Seite zu wählen:
+  - "arc", Viertelkreis: Das Türblatt ist eine gerade Linie, die an einem Rand der Öffnung an der Wand beginnt und in den Raum ragt. Der Bogen läuft von ihrer Spitze zum anderen Rand. Der Anschlag ist der Rand, an dem die gerade Linie beginnt, also der Mittelpunkt des Bogens.
+  - "triangle", Dreieck (üblich in älteren deutschen Plänen): Das um 90 Grad geöffnete Türblatt steht als gerade Linie senkrecht zur Wand, und statt eines Bogens verbindet eine Diagonale seine Spitze mit dem gegenüberliegenden Rand der Öffnung. Die Diagonale ist NICHT das Türblatt, sie ist länger als die Tür breit ist (etwa das 1,4-Fache). Der Anschlag ist der Rand, an dem die senkrechte Linie steht. Der Rand, an dem die Diagonale die Wand berührt, ist die Schlossseite. Fällt die senkrechte Linie mit einer Wand- oder Möbelkante zusammen und ist deshalb schwer zu sehen, gilt trotzdem: Der Anschlag liegt an dem Rand, über dem das freie Ende der Diagonale steht, nicht an dem Rand, an dem die Diagonale die Wand berührt.
+  - "leaf", nur ein schräges Türblatt: Eine einzelne schräge Linie, etwa so lang wie die Tür breit ist, deren freies Ende über der Öffnung und nicht über dem gegenüberliegenden Rand steht. Hier ist der Anschlag der Rand, an dem die Linie die Wand berührt.
+  - "none": Ist kein Symbol eingezeichnet, schlägt die Tür in den größeren Raum auf, bei Bad und WC in den Flur, und der Anschlag liegt an der Seite der nächsten Querwand.
+- "swingInto" ist der Raum, in dem das Symbol (Bogen oder Dreieck) liegt.
 - Fenster sitzen in Außenwänden. Übliche Brüstungsfenster sind im Plan als schmale Doppellinie in der Wand gezeichnet.
 
 # Möbel
@@ -54,7 +63,28 @@ export class AnalyzeError extends Error {
   }
 }
 
+/** Preise in US-Dollar je Million Token (Eingabe, Ausgabe). */
+const PRICES: Record<string, [number, number]> = {
+  "claude-opus-5-5": [4, 20],
+  "claude-fable-5-2": [8, 40],
+  "claude-sonnet-5-5": [2, 10],
+  "claude-haiku-5-5": [0.1, 0.5],
+};
+
+export interface AnalyzeResult {
+  plan: FloorPlan;
+  cost: {
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    /** Kosten in US-Dollar; undefined, wenn für das Modell kein Preis hinterlegt ist */
+    usd?: number;
+  };
+}
+
 export interface AnalyzeInput {
+  /** Optional: der ganze Plan als Übersicht, damit Maßketten außerhalb des Ausschnitts lesbar bleiben */
+  overviewBase64?: string;
   /** Bilddaten, Base64 ohne Data-URL-Präfix */
   imageBase64: string;
   mediaType: "image/jpeg" | "image/png" | "image/webp";
@@ -63,7 +93,7 @@ export interface AnalyzeInput {
   title?: string;
 }
 
-export async function analyzeFloorPlan(input: AnalyzeInput): Promise<FloorPlan> {
+export async function analyzeFloorPlan(input: AnalyzeInput): Promise<AnalyzeResult> {
   const client = new Anthropic();
   const hints = [
     input.title?.trim() ? `Überschrift: ${input.title.trim()}` : "",
@@ -86,6 +116,16 @@ export async function analyzeFloorPlan(input: AnalyzeInput): Promise<FloorPlan> 
           {
             role: "user",
             content: [
+              ...(input.overviewBase64
+                ? ([
+                    { type: "text", text: "Bild 1, Übersicht: der ganze Plan. Der blau umrandete Bereich ist zu übertragen." },
+                    {
+                      type: "image",
+                      source: { type: "base64", media_type: "image/jpeg", data: input.overviewBase64 },
+                    },
+                    { type: "text", text: "Bild 2, Ausschnitt: der zu übertragende Bereich in voller Auflösung." },
+                  ] satisfies Anthropic.ContentBlockParam[])
+                : []),
               {
                 type: "image",
                 source: { type: "base64", media_type: input.mediaType, data: input.imageBase64 },
@@ -137,5 +177,19 @@ export async function analyzeFloorPlan(input: AnalyzeInput): Promise<FloorPlan> 
   for (const item of plan.furniture) {
     item.rotation = ((Math.round(item.rotation / 90) * 90) % 360 + 360) % 360;
   }
-  return plan;
+  const inputTokens =
+    message.usage.input_tokens +
+    (message.usage.cache_creation_input_tokens ?? 0) +
+    (message.usage.cache_read_input_tokens ?? 0);
+  const outputTokens = message.usage.output_tokens;
+  const price = PRICES[message.model] ?? PRICES[MODEL];
+  return {
+    plan,
+    cost: {
+      model: message.model,
+      inputTokens,
+      outputTokens,
+      usd: price ? (inputTokens * price[0] + outputTokens * price[1]) / 1_000_000 : undefined,
+    },
+  };
 }

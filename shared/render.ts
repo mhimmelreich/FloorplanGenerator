@@ -10,6 +10,15 @@ export interface RenderOptions {
   accent?: string;
   /** Pixelbreite des erzeugten Bildes (Seitenverhältnis DIN A4 quer). */
   widthPx?: number;
+  /** Im Editor ausgewähltes Element, wird hervorgehoben. */
+  selected?: Selection;
+  /** Hilfslinie des Editors beim Ziehen einer Mauer. */
+  guide?: { a: Point; b: Point; remove: boolean };
+}
+
+export interface Selection {
+  kind: "furniture" | "wall" | "label" | "door";
+  index: number;
 }
 
 const n = (v: number) => Math.round(v * 100) / 100;
@@ -18,7 +27,7 @@ const esc = (s: string) =>
 
 // ---------- Geometrie ----------
 
-function inPolygon(p: Point, poly: Point[]): boolean {
+export function inPolygon(p: Point, poly: Point[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i];
@@ -30,7 +39,7 @@ function inPolygon(p: Point, poly: Point[]): boolean {
   return inside;
 }
 
-function distToSegment(p: Point, a: Point, b: Point): number {
+export function distToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len2 = dx * dx + dy * dy;
@@ -46,7 +55,7 @@ function distToPolygon(p: Point, poly: Point[]): number {
   return d;
 }
 
-function centroid(poly: Point[]): Point {
+export function centroid(poly: Point[]): Point {
   const s = poly.reduce((acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }), { x: 0, y: 0 });
   return { x: s.x / poly.length, y: s.y / poly.length };
 }
@@ -81,6 +90,7 @@ class Geometry {
 
   /** Wand ist alles, was höchstens `t` von einem Innenraum entfernt und in keinem Innenraum liegt. */
   isWall(p: Point): boolean {
+    if (this.plan.walls.some((w) => distToSegment(p, w.a, w.b) <= w.thickness / 2)) return true;
     if (this.roomAt(p, this.indoor)) return false;
     return this.indoor.some((r) => distToPolygon(p, r.polygon) <= this.t);
   }
@@ -179,6 +189,11 @@ const FLOOR_DEFS = `
 
 // ---------- Rendering ----------
 
+/** Prüft, ob eine gezogene Linie auf einer Wand liegt (für „Mauer entfernen“). */
+export function liesOnWall(plan: FloorPlan, a: Point, b: Point, wallThickness = 30): boolean {
+  return !!new Geometry(plan, wallThickness).fitOpening(a, b);
+}
+
 export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string {
   const t = options.wallThickness ?? 30;
   const note = options.note ?? "Exposéplan, nicht maßstäblich";
@@ -246,6 +261,14 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       geo.indoor.map((r) => `<path d="${pathOf(r.polygon)}"/>`).join("") +
       `</g><g fill="#000">` +
       geo.indoor.map((r) => `<path d="${pathOf(r.polygon)}"/>`).join("") +
+      `</g><g stroke="#fff" fill="none" stroke-linecap="butt">` +
+      plan.walls
+        .map(
+          (w) =>
+            `<line x1="${n(w.a.x)}" y1="${n(w.a.y)}" x2="${n(w.b.x)}" y2="${n(w.b.y)}" stroke-width="${n(w.thickness)}"/>`,
+        )
+        .join("") +
+      `</g><g fill="#000">` +
       cuts.map((o) => `<path d="${openingRect(o, 1)}"/>`).join("") +
       `</g></mask>`,
   );
@@ -338,6 +361,8 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     } else if (!geo.roomAt(probe(1)) && geo.roomAt(probe(-1))) {
       side = -1;
     }
+    const outside = -side;
+    if (door.reverse) side = -side;
     // Ausrichtung der Öffnung kann gegenüber a→b gedreht sein: Anschlag über die Nähe bestimmen.
     const end = (s: number) => ({ x: o.c.x + o.d.x * s * (o.length / 2), y: o.c.y + o.d.y * s * (o.length / 2) });
     const hingeRef = door.hinge === "a" ? door.a : door.b;
@@ -363,7 +388,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       `<path d="M${n(tip.x)} ${n(tip.y)}A${n(o.length)} ${n(o.length)} 0 0 ${cross > 0 ? 1 : 0} ${n(jamb.x)} ${n(jamb.y)}" fill="none" stroke="#6d6a66" stroke-width="1.3" stroke-dasharray="3 4"/>` +
         `<line x1="${n(hinge.x)}" y1="${n(hinge.y)}" x2="${n(tip.x)}" y2="${n(tip.y)}" stroke="#6d6a66" stroke-width="1.3" stroke-dasharray="3 4"/>`,
     );
-    if (door.entrance && !entrance) entrance = { o, outside: -side };
+    if (door.entrance && !entrance) entrance = { o, outside };
   }
 
   // Raumnamen
@@ -399,6 +424,38 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   if (note) {
     out.push(
       `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end">${esc(note)}</text>`,
+    );
+  }
+  // Hervorhebungen des Editors
+  const mark = `fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.22)}" stroke-dasharray="${n(u * 0.7)} ${n(u * 0.5)}"`;
+  const sel = options.selected;
+  if (sel?.kind === "furniture" && plan.furniture[sel.index]) {
+    const f = plan.furniture[sel.index];
+    out.push(
+      `<rect x="${n(-f.w / 2 - 4)}" y="${n(-f.h / 2 - 4)}" width="${n(f.w + 8)}" height="${n(f.h + 8)}" transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})" ${mark}/>`,
+    );
+  } else if (sel?.kind === "wall" && plan.walls[sel.index]) {
+    const w = plan.walls[sel.index];
+    out.push(
+      `<line x1="${n(w.a.x)}" y1="${n(w.a.y)}" x2="${n(w.b.x)}" y2="${n(w.b.y)}" stroke="#2f7fd1" stroke-opacity="0.55" stroke-width="${n(w.thickness + 8)}"/>`,
+    );
+  } else if (sel?.kind === "label" && rooms[sel.index]) {
+    const r = rooms[sel.index];
+    const p = inPolygon(r.label, r.polygon) ? r.label : centroid(r.polygon);
+    const half = (r.name.length * fs * 0.32) + fs * 0.4;
+    out.push(
+      `<rect x="${n(p.x - half)}" y="${n(p.y - fs * 0.8)}" width="${n(half * 2)}" height="${n(fs * 1.6)}" ${mark}/>`,
+    );
+  }
+  if (sel?.kind === "door" && plan.doors[sel.index]) {
+    const d = plan.doors[sel.index];
+    const r = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) * 0.75;
+    out.push(`<circle cx="${n((d.a.x + d.b.x) / 2)}" cy="${n((d.a.y + d.b.y) / 2)}" r="${n(r)}" ${mark}/>`);
+  }
+  if (options.guide) {
+    const g = options.guide;
+    out.push(
+      `<line x1="${n(g.a.x)}" y1="${n(g.a.y)}" x2="${n(g.b.x)}" y2="${n(g.b.y)}" stroke="${g.remove ? "#d5463d" : "#2f7fd1"}" stroke-opacity="0.7" stroke-width="12"/>`,
     );
   }
   out.push(`</svg>`);

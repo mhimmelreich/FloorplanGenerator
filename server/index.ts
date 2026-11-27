@@ -42,7 +42,9 @@ app.get("/api/example", (_req, res) => {
 });
 
 app.post("/api/analyze", async (req, res) => {
-  const { image, notes, title } = req.body ?? {};
+  const { image, overview, notes, title } = req.body ?? {};
+  const overviewMatch =
+    typeof overview === "string" ? /^data:image\/jpeg;base64,(.+)$/s.exec(overview) : null;
   const match = typeof image === "string" ? /^data:([\w/+.-]+);base64,(.+)$/s.exec(image) : null;
   const mediaType = MEDIA_TYPES.find((type) => type === match?.[1]);
   if (!match || !mediaType) {
@@ -63,6 +65,7 @@ app.post("/api/analyze", async (req, res) => {
   console.log(`[${id}] Analyse gestartet`);
   analyzeFloorPlan({
     imageBase64: match[2],
+    overviewBase64: overviewMatch?.[1],
     mediaType,
     notes: Array.isArray(notes)
       ? notes
@@ -72,11 +75,14 @@ app.post("/api/analyze", async (req, res) => {
       : [],
     title: typeof title === "string" ? title : undefined,
   }).then(
-    (plan) => {
+    ({ plan, cost }) => {
       saveDebug(match[2], mediaType, plan);
       job.status = "done";
       job.plan = plan;
-      console.log(`[${id}] fertig nach ${Math.round((Date.now() - job.started) / 1000)} s`);
+      job.cost = cost;
+      console.log(
+        `[${id}] fertig nach ${Math.round((Date.now() - job.started) / 1000)} s, ${cost.inputTokens} Eingabe- und ${cost.outputTokens} Ausgabe-Token, ${cost.usd?.toFixed(3) ?? "?"} USD`,
+      );
     },
     (error) => {
       job.status = "error";
@@ -98,13 +104,14 @@ app.get("/api/analyze/:id", (req, res) => {
     });
     return;
   }
-  res.json({ status: job.status, plan: job.plan, error: job.error });
+  res.json({ status: job.status, plan: job.plan, cost: job.cost, error: job.error });
 });
 
 interface Job {
   status: "running" | "done" | "error";
   started: number;
   plan?: unknown;
+  cost?: unknown;
   error?: string;
 }
 const jobs = new Map<string, Job>();

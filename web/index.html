@@ -48,7 +48,23 @@
       <p id="status" class="status" hidden></p>
 
       <section id="result" class="card" hidden>
+        <div class="toolbar">
+          <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
+          <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
+          <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
+          <span class="sep"></span>
+          <select id="add"><option value="">Möbel hinzufügen …</option></select>
+          <span class="sep"></span>
+          <button id="e-rotate" class="secondary" type="button">Drehen</button>
+          <button id="e-hinge" class="secondary" type="button">Anschlag wechseln</button>
+          <button id="e-swing" class="secondary" type="button">Aufschlag wechseln</button>
+          <button id="e-remove" class="secondary" type="button">Löschen</button>
+          <span class="sep"></span>
+          <button id="e-undo" class="secondary" type="button">Rückgängig</button>
+        </div>
+        <p id="edithint" class="hint"></p>
         <div id="graphic" class="graphic"></div>
+        <p id="cost" class="hint cost" hidden></p>
         <div class="row end">
           <button id="svg" class="secondary" type="button">SVG herunterladen</button>
           <button id="png" type="button">PNG herunterladen</button>
