@@ -717,14 +717,44 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
           );
         }
       };
-      // Innere Kette: Räume an der jeweiligen Außenwand samt Wandstärken. Äußere Kette: Gesamtmaß.
-      const top = boxes.filter((b) => b.y0 <= gy0 + 60);
-      const left = boxes.filter((b) => b.x0 <= gx0 + 60);
+      // Innere Kette: Wandflächen entlang einer Schnittlinie knapp hinter der Außenwand, damit immer
+      // von Wandfläche zu Wandfläche gemessen wird. Äußere Kette: Gesamtmaß.
+      const section = (horizontal: boolean): number[] => {
+        const from = (horizontal ? gx0 : gy0) - t - 6;
+        const to = (horizontal ? gx1 : gy1) + t + 6;
+        let best: number[] = [];
+        // Mehrere Abstände probieren: Die Linie soll nicht zufällig durch eine Türöffnung laufen
+        for (const depth of [25, 45, 70, 100, 12]) {
+          const at = (horizontal ? gy0 : gx0) + depth;
+          const stops: number[] = [];
+          let wall = false;
+          for (let v = from; v <= to; v += 0.5) {
+            const test = (q: number) => geo.isWall(horizontal ? { x: q, y: at } : { x: at, y: q });
+            const now = test(v);
+            if (now !== wall) {
+              // Übergang genau einkreisen
+              let lo = v - 0.5;
+              let hi = v;
+              for (let i = 0; i < 10; i++) {
+                const mid = (lo + hi) / 2;
+                if (test(mid) === now) hi = mid;
+                else lo = mid;
+              }
+              stops.push((lo + hi) / 2);
+            }
+            wall = now;
+          }
+          if (stops.length > best.length) best = stops;
+        }
+        return best;
+      };
       const topY = Math.min(minY, gy0 - t);
-      chain([gx0 - t, gx1 + t, ...top.flatMap((b) => [b.x0, b.x1])], topY - u * 2.4, true);
-      chain([gx0 - t, gx1 + t], topY - u * 4.6, true);
-      chain([gy0 - t, gy1 + t, ...left.flatMap((b) => [b.y0, b.y1])], gx0 - t - u * 1.6, false);
-      chain([gy0 - t, gy1 + t], gx0 - t - u * 3.4, false);
+      const across = section(true);
+      const down = section(false);
+      chain(across, topY - u * 2.4, true);
+      chain(across.length ? [across[0], across[across.length - 1]] : [], topY - u * 4.6, true);
+      chain(down, gx0 - t - u * 1.6, false);
+      chain(down.length ? [down[0], down[down.length - 1]] : [], gx0 - t - u * 3.4, false);
     }
     // Raumflächen unter den Raumnamen
     for (const r of rooms) {
