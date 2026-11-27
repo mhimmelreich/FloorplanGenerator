@@ -59,3 +59,24 @@ button:disabled { opacity: 0.5; cursor: default; }
 .seg button:disabled { opacity: 0.4; }
 .graphic { touch-action: none; user-select: none; }
 [hidden] { display: none !important; }
+.tabs { display: flex; gap: 4px; margin-bottom: -1px; position: relative; z-index: 1; }
+.tabs button { background: #e9e6e0; color: var(--muted); border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; padding: 9px 18px; }
+.tabs button.active { background: var(--card); color: var(--ink); font-weight: 600; }
+.tabs:not([hidden]) ~ .card { border-top-left-radius: 0; }
+.grow { flex: 1; }
+/* Ergebnis bildschirmfüllend: Werkzeuge links, die Grafik nutzt den ganzen Rest des Fensters */
+body.wide main { max-width: none; padding: 10px 12px 12px; }
+body.wide header { display: none; }
+body.wide #result { margin-bottom: 0; padding: 12px; }
+.downloads { margin: 12px 0 0; }
+@media (min-width: 900px) {
+  body.wide #result { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; height: calc(100vh - 62px); min-height: 420px; }
+  body.wide .panel { overflow-y: auto; padding-right: 4px; }
+  body.wide .panel .toolbar { gap: 6px; }
+  body.wide .panel .toolbar > button, body.wide .panel .toolbar > select { flex: 1 1 calc(50% - 6px); padding: 7px 8px; font-size: 14px; }
+  body.wide .panel .sep { flex: 0 0 100%; width: auto; height: 1px; margin: 3px 0; }
+  body.wide .panel .seg { flex-wrap: wrap; }
+  body.wide .panel .slider { flex: 1 1 100%; }
+  body.wide .panel .slider input { flex: 1; width: auto; }
+  body.wide .graphicwrap { align-self: center; justify-self: center; width: min(100%, calc((100vh - 88px) * 1.4142)); }
+}

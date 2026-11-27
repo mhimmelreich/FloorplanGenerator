@@ -13,6 +13,11 @@
         <p>Plan hochladen, fertige Grafik herunterladen.</p>
       </header>
 
+      <nav id="tabs" class="tabs" hidden>
+        <button type="button" data-view="source">Originalplan</button>
+        <button type="button" data-view="result">Ergebnis</button>
+      </nav>
+
       <section id="upload" class="card">
         <label id="drop" class="drop">
           <input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden />
@@ -48,6 +53,7 @@
       <p id="status" class="status" hidden></p>
 
       <section id="result" class="card" hidden>
+        <div class="panel">
         <div class="toolbar">
           <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
           <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
@@ -92,15 +98,16 @@
           <button id="trace-reset" class="secondary" type="button">Zurücksetzen</button>
         </div>
         <p id="edithint" class="hint"></p>
+        <p id="cost" class="hint cost" hidden></p>
+        <div class="toolbar downloads">
+          <button id="svg" class="secondary" type="button">SVG</button>
+          <button id="png" type="button">PNG herunterladen</button>
+        </div>
+        </div>
         <div class="graphicwrap">
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
           <div id="tracepins"></div>
-        </div>
-        <p id="cost" class="hint cost" hidden></p>
-        <div class="row end">
-          <button id="svg" class="secondary" type="button">SVG herunterladen</button>
-          <button id="png" type="button">PNG herunterladen</button>
         </div>
       </section>
     </main>

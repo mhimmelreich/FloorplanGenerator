@@ -48,6 +48,28 @@ const HINTS: Record<Mode, string> = {
   note: "Klicke auf eine Stelle im Plan und beschreibe darunter, was dort vom Plan abweicht, zum Beispiel „Wand entfernt“ oder „Tür zugemauert“.",
 };
 
+// ---------- Karteireiter ----------
+
+let tab: "source" | "result" = "source";
+let hasResult = false;
+const tabs = $("tabs");
+const tabButtons = [...tabs.querySelectorAll<HTMLButtonElement>("button[data-view]")];
+
+/** Zeigt je nach Karteireiter den Originalplan oder bildschirmfüllend das Ergebnis. */
+function updateView() {
+  const showResult = tab === "result" && hasResult;
+  tabs.hidden = !page && !hasResult;
+  upload.hidden = showResult || !!page;
+  source.hidden = showResult || !page;
+  result.hidden = !showResult;
+  document.body.classList.toggle("wide", showResult);
+  for (const button of tabButtons) {
+    button.classList.toggle("active", (button.dataset.view === "result") === showResult);
+    if (button.dataset.view === "result") button.disabled = !hasResult;
+  }
+  if (showResult) editor.refresh();
+}
+
 function setStatus(text: string, error = false) {
   status.hidden = !text;
   status.textContent = text;
@@ -68,7 +90,7 @@ function setMode(next: Mode) {
 
 async function loadFile(file: File) {
   setStatus("");
-  result.hidden = true;
+  hasResult = false;
   try {
     const canvas = document.createElement("canvas");
     if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
@@ -87,8 +109,8 @@ async function loadFile(file: File) {
     }
     page = canvas;
     angle = 0;
-    upload.hidden = true;
-    source.hidden = false;
+    tab = "source";
+    updateView();
     rebuild();
     setMode("lasso");
   } catch (error) {
@@ -119,9 +141,9 @@ drop.addEventListener("drop", (event) => {
 $("reset").addEventListener("click", () => {
   page = undefined;
   work = undefined;
-  source.hidden = true;
-  result.hidden = true;
-  upload.hidden = false;
+  hasResult = false;
+  tab = "source";
+  updateView();
   setStatus("");
 });
 
@@ -447,6 +469,12 @@ const editor = new Editor(graphic, {
   snap: $<HTMLInputElement>("snap"),
 });
 const costLine = $("cost");
+for (const button of tabButtons) {
+  button.addEventListener("click", () => {
+    tab = button.dataset.view as typeof tab;
+    updateView();
+  });
+}
 
 interface Cost {
   model: string;
@@ -466,8 +494,10 @@ function show(plan: FloorPlan, cost?: Cost, image?: string) {
         ? `API-Verbrauch dieser Generierung: ${tokens}. Für dieses Modell ist kein Preis hinterlegt.`
         : `API-Kosten dieser Generierung: ${cost.usd.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} US-Dollar (${tokens}).`;
   }
-  result.hidden = false;
-  result.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  hasResult = true;
+  tab = "result";
+  updateView();
+  window.scrollTo({ top: 0 });
 }
 
 /** Liest eine Antwort des Servers und macht aus Fehlern eine verständliche Meldung. */
@@ -490,7 +520,6 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 goButton.addEventListener("click", async () => {
   if (!work) return;
   goButton.disabled = true;
-  result.hidden = true;
   const started = Date.now();
   const progress = () =>
     setStatus(

@@ -56,7 +56,7 @@ const HINTS: Record<Tool, string> = {
   "wall-pick": "Klicke auf eine vorhandene Wand, um ihre Dicke und Richtung als Referenz zu übernehmen.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
   trace:
-    "Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, der dritte und vierte entzerren. Gesetzte Punkte lassen sich nachziehen.",
+    "Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, ab dem dritten wird entzerrt. Beliebig viele Punkte sind möglich, ab dem fünften wird über alle ausgeglichen. Punkte lassen sich nachziehen, ein Rechtsklick entfernt einen Punkt.",
 };
 
 /** Editor für das fertige Ergebnis: arbeitet direkt auf dem Grundriss-Modell und zeichnet es neu. */
@@ -159,6 +159,15 @@ export class Editor {
         this.render();
       });
     }
+    container.addEventListener("contextmenu", (event) => {
+      if (this.tool !== "trace") return;
+      event.preventDefault();
+      const p = this.point(event);
+      const index = p ? this.pins.findIndex((pin) => Math.hypot(pin.x - p.x, pin.y - p.y) <= this.unit() * 1.4) : -1;
+      if (index < 0) return;
+      this.pins.splice(index, 1);
+      this.placeTrace();
+    });
     container.addEventListener("pointerdown", (event) => this.down(event));
     container.addEventListener("pointermove", (event) => this.move(event));
     container.addEventListener("pointerup", () => this.up());
@@ -254,6 +263,11 @@ export class Editor {
       dot.style.top = `${(pin.y - view.y) * k}px`;
       this.ui.tracePins.append(dot);
     });
+  }
+
+  /** Neu zeichnen, etwa nachdem der Karteireiter sichtbar wurde */
+  refresh() {
+    this.render();
   }
 
   /** Aktuelles Ergebnis ohne Hervorhebungen, für den Download */
@@ -458,7 +472,7 @@ export class Editor {
 
   private down(event: PointerEvent) {
     const p = this.plan && this.point(event);
-    if (!p) return;
+    if (!p || event.button !== 0) return;
     this.container.setPointerCapture(event.pointerId);
     if (this.tool === "trace") {
       const inverse = this.trace && invert(this.trace);
@@ -466,11 +480,6 @@ export class Editor {
       const near = (pin: Point) => Math.hypot(pin.x - p.x, pin.y - p.y);
       let index = this.pins.findIndex((pin) => near(pin) <= this.unit() * 1.4);
       if (index < 0) {
-        if (this.pins.length >= 4) {
-          // Mehr als vier Punkte legen die Projektion nicht fest: der nächstgelegene wird ersetzt
-          const nearest = this.pins.reduce((best, pin, i) => (near(pin) < near(this.pins[best]) ? i : best), 0);
-          this.pins.splice(nearest, 1);
-        }
         const uv = apply(inverse, p);
         this.pins.push({ u: uv.x, v: uv.y, x: p.x, y: p.y });
         index = this.pins.length - 1;
