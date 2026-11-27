@@ -55,29 +55,63 @@ app.post("/api/analyze", async (req, res) => {
     });
     return;
   }
-  try {
-    const plan = await analyzeFloorPlan({
-      imageBase64: match[2],
-      mediaType,
-      notes: Array.isArray(notes)
-        ? notes
-            .filter((n) => Number.isInteger(n?.number) && typeof n?.text === "string" && n.text.trim())
-            .slice(0, 30)
-            .map((n) => ({ number: n.number as number, text: (n.text as string).trim().slice(0, 300) }))
-        : [],
-      title: typeof title === "string" ? title : undefined,
-    });
-    saveDebug(match[2], mediaType, plan);
-    res.json({ plan });
-  } catch (error) {
-    if (error instanceof AnalyzeError) {
-      res.status(error.status).json({ error: error.message });
-      return;
-    }
-    console.error(error);
-    res.status(500).json({ error: "Die Analyse ist fehlgeschlagen." });
-  }
+  // Die Analyse dauert oft länger als das Zeitlimit vorgeschalteter Proxys (Cloudflare: 100 s).
+  // Deshalb läuft sie im Hintergrund, der Browser fragt das Ergebnis über die Auftragsnummer ab.
+  const id = crypto.randomUUID();
+  const job: Job = { status: "running", started: Date.now() };
+  jobs.set(id, job);
+  console.log(`[${id}] Analyse gestartet`);
+  analyzeFloorPlan({
+    imageBase64: match[2],
+    mediaType,
+    notes: Array.isArray(notes)
+      ? notes
+          .filter((n) => Number.isInteger(n?.number) && typeof n?.text === "string" && n.text.trim())
+          .slice(0, 30)
+          .map((n) => ({ number: n.number as number, text: (n.text as string).trim().slice(0, 300) }))
+      : [],
+    title: typeof title === "string" ? title : undefined,
+  }).then(
+    (plan) => {
+      saveDebug(match[2], mediaType, plan);
+      job.status = "done";
+      job.plan = plan;
+      console.log(`[${id}] fertig nach ${Math.round((Date.now() - job.started) / 1000)} s`);
+    },
+    (error) => {
+      job.status = "error";
+      job.error =
+        error instanceof AnalyzeError
+          ? error.message
+          : `Unerwarteter Fehler bei der Analyse: ${error instanceof Error ? error.message : String(error)}`;
+      console.error(`[${id}] fehlgeschlagen:`, error);
+    },
+  );
+  res.status(202).json({ id });
 });
+
+app.get("/api/analyze/:id", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) {
+    res.status(404).json({
+      error: "Dieser Auftrag ist dem Server nicht bekannt. Vermutlich wurde die App während der Analyse neu gestartet. Bitte noch einmal starten.",
+    });
+    return;
+  }
+  res.json({ status: job.status, plan: job.plan, error: job.error });
+});
+
+interface Job {
+  status: "running" | "done" | "error";
+  started: number;
+  plan?: unknown;
+  error?: string;
+}
+const jobs = new Map<string, Job>();
+// Aufträge nach einer Stunde vergessen
+setInterval(() => {
+  for (const [id, job] of jobs) if (Date.now() - job.started > 3_600_000) jobs.delete(id);
+}, 600_000).unref();
 
 /** Legt Eingabebild und erkanntes Modell ab, wenn FLOORPLAN_DEBUG_DIR gesetzt ist. */
 function saveDebug(imageBase64: string, mediaType: string, plan: unknown) {

@@ -406,24 +406,76 @@ function show(plan: FloorPlan) {
   result.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
+/** Liest eine Antwort des Servers und macht aus Fehlern eine verständliche Meldung. */
+async function readJson(response: Response) {
+  const body = await response.json().catch(() => undefined);
+  if (response.ok && body) return body;
+  if (body?.error) throw new Error(body.error);
+  if (response.status === 401) throw new Error("Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.");
+  if (response.status === 413) throw new Error("Das Bild ist zu groß für den Server.");
+  if ([502, 503, 504, 520, 521, 522, 523, 524].includes(response.status)) {
+    throw new Error(
+      `Der Server ist gerade nicht erreichbar (HTTP ${response.status}), vermutlich startet er neu. Bitte in einer Minute noch einmal versuchen.`,
+    );
+  }
+  throw new Error(`Unerwartete Antwort des Servers (HTTP ${response.status}).`);
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 goButton.addEventListener("click", async () => {
   if (!work) return;
   goButton.disabled = true;
   result.hidden = true;
-  setStatus("Der Plan wird analysiert. Das dauert etwa ein bis zwei Minuten.");
+  const started = Date.now();
+  const progress = () =>
+    setStatus(
+      `Der Plan wird analysiert, das dauert meist ein bis drei Minuten. Bisher ${Math.round((Date.now() - started) / 1000)} s.`,
+    );
+  progress();
+  const timer = setInterval(progress, 1000);
   try {
-    const response = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...preparedImage(), title: titleInput.value }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error ?? "Die Analyse ist fehlgeschlagen.");
-    show(FloorPlan.parse(body.plan));
+    const { id } = await readJson(
+      await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...preparedImage(), title: titleInput.value }),
+      }),
+    );
+    let misses = 0;
+    for (;;) {
+      await wait(3000);
+      let job;
+      try {
+        const response = await fetch(`/api/analyze/${id}`);
+        if (response.status === 404) job = await readJson(response);
+        else if (!response.ok) throw new TypeError(`HTTP ${response.status}`);
+        else job = await response.json();
+        misses = 0;
+      } catch (error) {
+        // Kurze Aussetzer der Verbindung überbrücken, echte Fehlermeldungen durchreichen
+        if (!(error instanceof TypeError) || ++misses > 10) throw error;
+        continue;
+      }
+      if (job.status === "done") {
+        show(FloorPlan.parse(job.plan));
+        break;
+      }
+      if (job.status === "error") throw new Error(job.error ?? "Die Analyse ist fehlgeschlagen.");
+      if (Date.now() - started > 15 * 60_000) throw new Error("Die Analyse hat nach 15 Minuten kein Ergebnis geliefert.");
+    }
     setStatus("");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Die Analyse ist fehlgeschlagen.", true);
+    setStatus(
+      error instanceof TypeError
+        ? "Keine Verbindung zum Server. Bitte Internetverbindung prüfen und noch einmal versuchen."
+        : error instanceof Error
+          ? error.message
+          : "Die Analyse ist fehlgeschlagen.",
+      true,
+    );
   } finally {
+    clearInterval(timer);
     goButton.disabled = false;
   }
 });
