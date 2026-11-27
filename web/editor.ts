@@ -12,9 +12,11 @@ import {
 export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   bed_double: ["Doppelbett", 180, 200],
   bed_single: ["Einzelbett", 90, 200],
+  bed_water: ["Wasserbett", 200, 220],
   nightstand: ["Nachttisch", 45, 45],
   wardrobe: ["Schrank", 200, 60],
   sofa: ["Sofa", 200, 90],
+  sofa_corner: ["Eckcouch", 270, 210],
   armchair: ["Sessel", 80, 80],
   coffee_table: ["Couchtisch", 110, 55],
   dining_table: ["Esstisch", 140, 80],
@@ -66,6 +68,7 @@ export class Editor {
       rotate: HTMLButtonElement;
       hinge: HTMLButtonElement;
       swing: HTMLButtonElement;
+      entrance: HTMLButtonElement;
       remove: HTMLButtonElement;
       undo: HTMLButtonElement;
     },
@@ -83,6 +86,7 @@ export class Editor {
     ui.rotate.addEventListener("click", () => this.rotate());
     ui.hinge.addEventListener("click", () => this.flipDoor("hinge"));
     ui.swing.addEventListener("click", () => this.flipDoor("swing"));
+    ui.entrance.addEventListener("click", () => this.setEntrance());
     ui.remove.addEventListener("click", () => this.remove());
     ui.undo.addEventListener("click", () => this.undo());
     container.addEventListener("pointerdown", (event) => this.down(event));
@@ -123,6 +127,9 @@ export class Editor {
       this.ui.rotate.disabled = kind !== "furniture";
       this.ui.hinge.disabled = kind !== "door";
       this.ui.swing.disabled = kind !== "door";
+      this.ui.entrance.disabled = kind !== "door";
+      this.ui.entrance.textContent =
+        kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";
       this.ui.remove.disabled = !kind || kind === "label";
       this.ui.undo.disabled = !this.undoStack.length;
     });
@@ -306,6 +313,17 @@ export class Editor {
     const door = this.plan.doors[this.selected.index];
     if (what === "hinge") door.hinge = door.hinge === "a" ? "b" : "a";
     else door.reverse = !door.reverse;
+    this.render();
+  }
+
+  /** Legt die gewählte Tür als Haustür fest (der Eingangspfeil wandert mit) oder hebt das auf. */
+  private setEntrance() {
+    if (this.selected?.kind !== "door" || !this.plan) return;
+    this.remember();
+    const chosen = this.plan.doors[this.selected.index];
+    const next = !chosen.entrance;
+    for (const door of this.plan.doors) door.entrance = false;
+    chosen.entrance = next;
     this.render();
   }
 

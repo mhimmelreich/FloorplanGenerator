@@ -32,15 +32,16 @@ const SOFT = `stroke="#cfccc6" stroke-width="0.8"`;
 type Draw = (w: number, h: number) => string;
 
 const bed =
-  (pillows: number): Draw =>
+  (pillows: number, water = false): Draw =>
   (w, h) => {
     const x = -w / 2;
     const y = -h / 2;
-    const f = 6;
+    const f = water ? 11 : 6;
     const pw = (w - 2 * f - 6 * (pillows + 1)) / pillows;
     const ph = Math.min(h * 0.17, 45);
-    let s = rect(x, y, w, h, "url(#fp-wood)", "", 3);
-    s += rect(x + f, y + f, w - 2 * f, h - 2 * f, "#fbfbfa", SOFT, 3);
+    // Wasserbett: breiter, gepolsterter dunkler Rahmen um die Matratze
+    let s = rect(x, y, w, h, water ? "url(#fp-softside)" : "url(#fp-wood)", "", water ? 7 : 3);
+    s += rect(x + f, y + f, w - 2 * f, h - 2 * f, water ? "#eef4f8" : "#fbfbfa", SOFT, water ? 6 : 3);
     for (let i = 0; i < pillows; i++) {
       s += rect(x + f + 6 + i * (pw + 6), y + f + 5, pw, ph, "url(#fp-pillow)", SOFT, 5);
     }
@@ -77,6 +78,34 @@ const seat =
     return s;
   };
 
+/** Ecksofa: langer Schenkel oben, kurzer Schenkel rechts nach unten; Lehnen oben und rechts. */
+const cornerSofa: Draw = (w, h) => {
+  const x = -w / 2;
+  const y = -h / 2;
+  const d = Math.min(95, Math.min(w, h) * 0.5);
+  const back = Math.min(22, d * 0.26);
+  const arm = Math.min(14, d * 0.16);
+  const edge = `stroke="#b4b7ba" stroke-width="0.7"`;
+  let s = rect(x, y, w, d, "#c3c6c9", "", 7) + rect(x + w - d, y, d, h, "#c3c6c9", "", 7);
+  s += rect(x + 1.5, y + 1.5, w - 3, back, "url(#fp-back)", "", 6);
+  s += rect(x + w - back - 1.5, y + 1.5, back, h - 3, "url(#fp-back)", "", 6);
+  const topLen = w - d - arm;
+  const nTop = Math.max(1, Math.round(topLen / 75));
+  for (let i = 0; i < nTop; i++) {
+    s += rect(x + arm + (i * topLen) / nTop + 1, y + back + 1, topLen / nTop - 2, d - back - 4, "url(#fp-cushion)", edge, 6);
+  }
+  // Eckpolster
+  s += rect(x + w - d + 1, y + back + 1, d - back - 3, d - back - 4, "url(#fp-cushion)", edge, 6);
+  const sideLen = h - d - arm;
+  const nSide = Math.max(1, Math.round(sideLen / 75));
+  for (let i = 0; i < nSide; i++) {
+    s += rect(x + w - d + 3, y + d + (i * sideLen) / nSide + 1, d - back - 5, sideLen / nSide - 2, "url(#fp-cushion)", edge, 6);
+  }
+  s += rect(x + 1.5, y + back * 0.5, arm - 1.5, d - back * 0.5 - 2, "url(#fp-cushion)", edge, 5);
+  s += rect(x + w - d + 2, y + h - arm, d - back * 0.5 - 3, arm - 1.5, "url(#fp-cushion)", edge, 5);
+  return s;
+};
+
 const table: Draw = (w, h) =>
   rect(-w / 2, -h / 2, w, h, "#fdfdfc", `stroke="#d2a273" stroke-width="2"`, 2);
 
@@ -100,11 +129,13 @@ const cabinet =
 const DRAW: Record<Furniture["type"], Draw> = {
   bed_double: bed(2),
   bed_single: bed(1),
+  bed_water: bed(2, true),
   nightstand: (w, h) => rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE, 1.5),
   wardrobe: cabinet(95),
   shelf: cabinet(90),
   kitchen_counter: cabinet(60),
   sofa: seat(70),
+  sofa_corner: cornerSofa,
   armchair: seat(200),
   coffee_table: table,
   dining_table: table,
@@ -239,6 +270,9 @@ export function drawFurniture(f: Furniture): string {
 export const FURNITURE_DEFS = `
 <linearGradient id="fp-wood" x1="0" y1="0" x2="1" y2="1">
   <stop offset="0" stop-color="#cf9458"/><stop offset="1" stop-color="#b9793f"/>
+</linearGradient>
+<linearGradient id="fp-softside" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#6a5f58"/><stop offset="1" stop-color="#4f4640"/>
 </linearGradient>
 <linearGradient id="fp-pillow" x1="0" y1="0" x2="0" y2="1">
   <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e3e1"/>

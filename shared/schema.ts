@@ -23,9 +23,11 @@ export const ROOM_TYPES = [
 export const FURNITURE_TYPES = [
   "bed_double",
   "bed_single",
+  "bed_water",
   "nightstand",
   "wardrobe",
   "sofa",
+  "sofa_corner",
   "armchair",
   "coffee_table",
   "dining_table",

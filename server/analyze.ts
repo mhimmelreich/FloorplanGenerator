@@ -46,7 +46,8 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 - Möbel stehen vollständig innerhalb ihres Raums, überlappen sich nicht und versperren keine Tür und keinen Türaufschlag. Ausnahme: Herd und Spüle liegen auf einer Küchenzeile.
 - "x" und "y" sind der Mittelpunkt, "w" und "h" Breite und Tiefe vor der Drehung, "rotation" dreht im Uhrzeigersinn um 0, 90, 180 oder 270 Grad.
 - Bei Drehung 0 zeigt die Wandseite nach oben (kleineres y): das Kopfteil des Betts, die Rückenlehne von Sofa, Sessel und Stuhl, der Spülkasten des WCs, die Wandseite des Waschbeckens. Steht ein Sofa an der unteren Wand, ist die Drehung also 180, steht ein Bett mit dem Kopfteil an der linken Wand, ist sie 270.
-- Übliche Maße: Doppelbett 180 x 200, Einzelbett 90 x 200, Schrank 60 tief, Küchenzeile 60 tief, Herd 60 x 60, Spüle 60 x 90, Badewanne 170 x 75, Dusche 90 x 90, WC 38 x 60, Waschbecken 60 x 48, Stuhl 45 x 45, Sessel 80 x 80, Sofa 200 x 90.
+- "sofa_corner" ist ein Ecksofa in L-Form: Bei Drehung 0 liegt der lange Schenkel oben und der kurze läuft an der rechten Seite nach unten, die Lehnen stehen oben und rechts. Steht es in der Raumecke unten rechts (Lehnen unten und rechts), ist die Drehung 90, unten links 180, oben links 270. "w" und "h" sind die beiden Außenlängen. "bed_water" ist ein Wasserbett und verhält sich wie ein Doppelbett.
+- Übliche Maße: Ecksofa 270 x 210, Wasserbett 200 x 220, Doppelbett 180 x 200, Einzelbett 90 x 200, Schrank 60 tief, Küchenzeile 60 tief, Herd 60 x 60, Spüle 60 x 90, Badewanne 170 x 75, Dusche 90 x 90, WC 38 x 60, Waschbecken 60 x 48, Stuhl 45 x 45, Sessel 80 x 80, Sofa 200 x 90.
 - Kamine und Installationsschächte (im Plan oft ein kleines Quadrat mit Angabe wie 20/20) gibst du als "shaft" an.
 
 # Überschrift

@@ -429,6 +429,7 @@ const editor = new Editor(graphic, {
   rotate: $<HTMLButtonElement>("e-rotate"),
   hinge: $<HTMLButtonElement>("e-hinge"),
   swing: $<HTMLButtonElement>("e-swing"),
+  entrance: $<HTMLButtonElement>("e-entrance"),
   remove: $<HTMLButtonElement>("e-remove"),
   undo: $<HTMLButtonElement>("e-undo"),
 });
