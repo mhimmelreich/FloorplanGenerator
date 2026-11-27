@@ -178,3 +178,19 @@ export function applyOpeningWidths(plan: FloorPlan): FloorPlan {
   }
   return plan;
 }
+
+/**
+ * Ergänzt bei älteren gespeicherten Plänen die Felder, die später hinzugekommen sind,
+ * und prüft das Ergebnis.
+ */
+export function upgradePlan(raw: unknown): FloorPlan {
+  const p = (raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {}) as Record<string, any>;
+  p.imageBox ??= { x0: 0, y0: 0, x1: 1, y1: 1 };
+  p.imageAnchors ??= [];
+  p.walls ??= [];
+  p.passages ??= [];
+  p.doors = (p.doors ?? []).map((d: any) => ({ symbol: "none", reverse: false, entrance: false, width: 0, ...d }));
+  p.windows = (p.windows ?? []).map((w: any) => ({ width: 0, ...w }));
+  p.furniture = (p.furniture ?? []).map((f: any) => ({ entry: 0, down: false, ...f }));
+  return applyOpeningWidths(FloorPlan.parse(p));
+}

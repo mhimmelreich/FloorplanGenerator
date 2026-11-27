@@ -353,6 +353,11 @@ export class Editor {
     });
   }
 
+  /** Der Plan im aktuellen Bearbeitungsstand */
+  currentPlan(): FloorPlan | undefined {
+    return this.plan;
+  }
+
   /** Neu zeichnen, etwa nachdem der Karteireiter sichtbar wurde */
   refresh() {
     this.render();

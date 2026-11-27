@@ -493,7 +493,12 @@ interface Cost {
   usd?: number;
 }
 
-function show(plan: FloorPlan, cost?: Cost, image?: string) {
+/** Kennung der gespeicherten Erkennung, zu der das gezeigte Ergebnis gehört */
+let savedId: string | undefined;
+
+function show(plan: FloorPlan, cost?: Cost, image?: string, saved?: string) {
+  savedId = saved;
+  $("savebar").hidden = !saved;
   editor.setPlan(plan);
   editor.setTrace(image, plan);
   costLine.hidden = !cost;
@@ -562,7 +567,8 @@ goButton.addEventListener("click", async () => {
         continue;
       }
       if (job.status === "done") {
-        show(FloorPlan.parse(job.plan), job.cost, prepared.image);
+        show(FloorPlan.parse(job.plan), job.cost, prepared.image, job.saved);
+          void loadHistory();
         break;
       }
       if (job.status === "error") throw new Error(job.error ?? "Die Analyse ist fehlgeschlagen.");
@@ -592,6 +598,94 @@ $("example").addEventListener("click", async () => {
     setStatus("Das Beispiel konnte nicht geladen werden.", true);
   }
 });
+
+// ---------- Gespeicherte Erkennungen ----------
+
+interface HistoryEntry {
+  id: string;
+  time: string;
+  title: string;
+  rooms: string[];
+  edited: boolean;
+}
+
+async function loadHistory() {
+  try {
+    const entries: HistoryEntry[] = await readJson(await fetch("/api/history"));
+    const list = $("history-list");
+    list.replaceChildren();
+    for (const entry of entries) {
+      const button = document.createElement("button");
+      button.type = "button";
+      const when = document.createElement("span");
+      when.className = "when";
+      when.textContent = new Date(entry.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+      const what = document.createElement("span");
+      what.className = "what";
+      what.textContent = [entry.title, entry.rooms.join(", ")].filter(Boolean).join(" · ");
+      button.append(when, what);
+      if (entry.edited) {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = "bearbeitet";
+        button.append(badge);
+      }
+      button.addEventListener("click", () => void openSaved(entry.id));
+      const item = document.createElement("li");
+      item.append(button);
+      list.append(item);
+    }
+    $("history").hidden = !entries.length;
+  } catch {
+    $("history").hidden = true;
+  }
+}
+
+/** Öffnet eine gespeicherte Erkennung samt Originalbild, ohne neue Analyse. */
+async function openSaved(id: string) {
+  try {
+    setStatus("Gespeicherte Erkennung wird geladen.");
+    const saved = await readJson(await fetch(`/api/history/${id}`));
+    if (saved.image) {
+      const blob = await (await fetch(saved.image)).blob();
+      await loadFile(new File([blob], "plan", { type: blob.type }));
+    }
+    setStatus("");
+    show(FloorPlan.parse(saved.plan), undefined, saved.image, id);
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Die gespeicherte Erkennung konnte nicht geladen werden.", true);
+  }
+}
+
+$("save").addEventListener("click", async () => {
+  if (!savedId) return;
+  try {
+    await readJson(
+      await fetch(`/api/history/${savedId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ plan: editor.currentPlan() }),
+      }),
+    );
+    setStatus("Stand gespeichert. Er steht auf der Startseite unter „Gespeicherte Erkennungen“.");
+    void loadHistory();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Speichern fehlgeschlagen.", true);
+  }
+});
+
+$("revert").addEventListener("click", async () => {
+  if (!savedId) return;
+  try {
+    await readJson(await fetch(`/api/history/${savedId}/edit`, { method: "DELETE" }));
+    await openSaved(savedId);
+    void loadHistory();
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Wiederherstellen fehlgeschlagen.", true);
+  }
+});
+
+void loadHistory();
 
 // ---------- Herunterladen ----------
 

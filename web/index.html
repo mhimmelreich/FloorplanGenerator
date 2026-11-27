@@ -25,6 +25,11 @@
           <span>PDF, JPG oder PNG</span>
         </label>
         <p class="hint"><button id="example" class="link" type="button">Beispiel anzeigen</button></p>
+        <div id="history" class="history" hidden>
+          <h2>Gespeicherte Erkennungen</h2>
+          <p class="minihint">Öffnen kostet nichts: Plan und Ergebnis kommen aus dem Speicher, es läuft keine neue Analyse.</p>
+          <ul id="history-list"></ul>
+        </div>
       </section>
 
       <section id="source" class="card" hidden>
@@ -105,6 +110,10 @@
         </div>
         <p id="edithint" class="hint"></p>
         <p id="cost" class="hint cost" hidden></p>
+        <div id="savebar" class="toolbar downloads" hidden>
+          <button id="save" class="secondary" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
+          <button id="revert" class="secondary" type="button" title="Verwirft den gespeicherten Stand und lädt die ursprüngliche Erkennung">Erkennung wiederherstellen</button>
+        </div>
         <div class="toolbar downloads">
           <button id="svg" class="secondary" type="button">SVG</button>
           <button id="png" type="button">PNG herunterladen</button>

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { analyzeFloorPlan, AnalyzeError } from "./analyze.ts";
+import { FloorPlan, upgradePlan } from "../shared/schema.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = express();
@@ -76,7 +77,7 @@ app.post("/api/analyze", async (req, res) => {
     title: typeof title === "string" ? title : undefined,
   }).then(
     ({ plan, cost }) => {
-      saveDebug(match[2], mediaType, plan);
+      job.saved = saveDebug(match[2], mediaType, plan);
       job.status = "done";
       job.plan = plan;
       job.cost = cost;
@@ -104,7 +105,7 @@ app.get("/api/analyze/:id", (req, res) => {
     });
     return;
   }
-  res.json({ status: job.status, plan: job.plan, cost: job.cost, error: job.error });
+  res.json({ status: job.status, plan: job.plan, cost: job.cost, error: job.error, saved: job.saved });
 });
 
 interface Job {
@@ -113,6 +114,8 @@ interface Job {
   plan?: unknown;
   cost?: unknown;
   error?: string;
+  /** Kennung, unter der die Erkennung abgelegt wurde */
+  saved?: string;
 }
 const jobs = new Map<string, Job>();
 // Aufträge nach einer Stunde vergessen
@@ -121,18 +124,104 @@ setInterval(() => {
 }, 600_000).unref();
 
 /** Legt Eingabebild und erkanntes Modell ab, wenn FLOORPLAN_DEBUG_DIR gesetzt ist. */
-function saveDebug(imageBase64: string, mediaType: string, plan: unknown) {
+function saveDebug(imageBase64: string, mediaType: string, plan: unknown): string | undefined {
   const dir = process.env.FLOORPLAN_DEBUG_DIR;
-  if (!dir) return;
+  if (!dir) return undefined;
   try {
     fs.mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     fs.writeFileSync(path.join(dir, `${stamp}.${mediaType.split("/")[1]}`), Buffer.from(imageBase64, "base64"));
     fs.writeFileSync(path.join(dir, `${stamp}.json`), JSON.stringify(plan, null, 2));
+    return stamp;
   } catch (error) {
     console.error("Debug-Ablage fehlgeschlagen:", error);
+    return undefined;
   }
 }
+
+// ---------- Gespeicherte Erkennungen: ohne erneute Analyse wieder öffnen ----------
+
+const STAMP = /^\d{4}-\d{2}-\d{2}T[\d-]+Z$/;
+const historyDir = () => process.env.FLOORPLAN_DEBUG_DIR;
+
+/** Der gespeicherte Plan: der bearbeitete Stand, falls vorhanden, sonst die Erkennung. */
+function readSaved(dir: string, id: string): { plan: FloorPlan; edited: boolean } | undefined {
+  for (const [name, edited] of [[`${id}.edit.json`, true], [`${id}.json`, false]] as const) {
+    const file = path.join(dir, name);
+    if (!fs.existsSync(file)) continue;
+    try {
+      return { plan: upgradePlan(JSON.parse(fs.readFileSync(file, "utf8"))), edited };
+    } catch (error) {
+      console.error(`Gespeicherter Plan ${name} ist nicht lesbar:`, error);
+    }
+  }
+  return undefined;
+}
+
+app.get("/api/history", (_req, res) => {
+  const dir = historyDir();
+  if (!dir || !fs.existsSync(dir)) {
+    res.json([]);
+    return;
+  }
+  const ids = fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith(".json") && !name.endsWith(".edit.json"))
+    .map((name) => name.slice(0, -5))
+    .filter((id) => STAMP.test(id))
+    .sort()
+    .reverse()
+    .slice(0, 40);
+  res.json(
+    ids.flatMap((id) => {
+      const saved = readSaved(dir, id);
+      if (!saved) return [];
+      // 2026-11-27T20-12-36-123Z -> ISO-Zeit
+      const time = id.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d+)Z$/, "T$1:$2:$3.$4Z");
+      return [{ id, time, title: saved.plan.title, rooms: saved.plan.rooms.map((r) => r.name), edited: saved.edited }];
+    }),
+  );
+});
+
+app.get("/api/history/:id", (req, res) => {
+  const dir = historyDir();
+  const id = req.params.id;
+  const saved = dir && STAMP.test(id) ? readSaved(dir, id) : undefined;
+  if (!dir || !saved) {
+    res.status(404).json({ error: "Diese gespeicherte Erkennung gibt es nicht mehr." });
+    return;
+  }
+  let image: string | undefined;
+  for (const ext of ["jpeg", "png", "webp"]) {
+    const file = path.join(dir, `${id}.${ext}`);
+    if (fs.existsSync(file)) image = `data:image/${ext};base64,${fs.readFileSync(file).toString("base64")}`;
+  }
+  res.json({ plan: saved.plan, image, edited: saved.edited });
+});
+
+/** Speichert den bearbeiteten Stand zu einer Erkennung. Die Erkennung selbst bleibt erhalten. */
+app.put("/api/history/:id", (req, res) => {
+  const dir = historyDir();
+  const id = req.params.id;
+  if (!dir || !STAMP.test(id) || !fs.existsSync(path.join(dir, `${id}.json`))) {
+    res.status(404).json({ error: "Diese gespeicherte Erkennung gibt es nicht mehr." });
+    return;
+  }
+  const parsed = FloorPlan.safeParse(req.body?.plan);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Der Plan hat nicht das erwartete Format." });
+    return;
+  }
+  fs.writeFileSync(path.join(dir, `${id}.edit.json`), JSON.stringify(parsed.data, null, 2));
+  res.json({ ok: true });
+});
+
+app.delete("/api/history/:id/edit", (req, res) => {
+  const dir = historyDir();
+  const id = req.params.id;
+  if (dir && STAMP.test(id)) fs.rmSync(path.join(dir, `${id}.edit.json`), { force: true });
+  res.json({ ok: true });
+});
 
 const dist = path.join(root, "dist");
 if (fs.existsSync(dist)) {
