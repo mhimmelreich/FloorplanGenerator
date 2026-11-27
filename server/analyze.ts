@@ -59,7 +59,8 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 - "stairs_straight" ist ein gerader Lauf. "stairs_winder_right" und "stairs_winder_left" sind viertelgewendelte Treppen: Die ersten Stufen fächern um einen Pfosten, danach läuft die Treppe gerade weiter.
 - "w" ist die Laufbreite, "h" die gesamte Länge in Laufrichtung (bei gewendelten Treppen einschließlich des Wendelbereichs). Bei Drehung 0 liegt der Antritt (die erste Stufe von diesem Geschoss aus aufwärts) unten (größeres y) und die Treppe steigt nach oben (kleineres y). Steigt sie im Bild nach rechts, ist die Drehung 90, nach unten 180, nach links 270.
 - Bei "stairs_winder_right" betritt man die Treppe bei Drehung 0 unten von der rechten Seite, bei "stairs_winder_left" unten von der linken Seite.
-- Führt die Treppe von diesem Geschoss nur nach unten, zeigt die Laufrichtung trotzdem aufwärts: Der Antritt ist dann das untere Ende der Treppe.
+- "down" ist true, wenn die Treppe von diesem Geschoss nach unten führt (zum Beispiel Kellertreppe im Erdgeschoss, oder im Obergeschoss die Treppe, über die man heraufkommt), sonst false. Lage und Drehung gibst du in beiden Fällen gleich an: Das tiefere Ende der Treppe liegt bei Drehung 0 unten.
+- "entry" gilt nur für gewendelte Treppen: Ragt der Antritt unten seitlich über die Laufbreite hinaus (gerade Stufen neben dem Pfosten, bevor die Wendelung beginnt), ist "entry" die Länge dieses Überstands in cm, sonst 0. "w" bleibt die Laufbreite ohne diesen Überstand. Bei allen anderen Möbeln ist "entry" 0 und "down" false.
 - Liegt die Treppe in einem eigenen Treppenhaus oder Treppenraum innerhalb des Bereichs, gib diesen als Raum vom Typ "hallway" mit dem Namen "Treppenhaus" an und setze die Treppe hinein. Eine Treppe darf den Raum fast ganz ausfüllen und gilt nicht als Hindernis für Türen.
 
 # Lage im Bild

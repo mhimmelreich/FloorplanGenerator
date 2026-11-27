@@ -473,6 +473,10 @@ const editor = new Editor(graphic, {
   furnH: $<HTMLInputElement>("f-h"),
   furnRot: $<HTMLInputElement>("f-rot"),
   snap: $<HTMLInputElement>("snap"),
+  stairOptions: $("stairoptions"),
+  stairDown: $<HTMLInputElement>("stair-down"),
+  stairEntry: $<HTMLInputElement>("stair-entry"),
+  stairEntryField: $("stair-entry-field"),
 });
 const costLine = $("cost");
 for (const button of tabButtons) {

@@ -111,6 +111,14 @@ export const Furniture = z.object({
   rotation: z
     .number()
     .describe("Drehung im Uhrzeigersinn in Grad: 0, 90, 180 oder 270"),
+  entry: z
+    .number()
+    .describe(
+      "Nur für gewendelte Treppen: Länge des Antrittsbereichs in cm, der seitlich neben dem Pfosten über die Laufbreite hinausragt (gerade Stufen vor der Wendelung). Sonst 0.",
+    ),
+  down: z
+    .boolean()
+    .describe("Nur für Treppen: true, wenn die Treppe von diesem Geschoss nach unten führt. Sonst false."),
 });
 
 export const FloorPlan = z.object({

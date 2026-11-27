@@ -29,69 +29,92 @@ function rect(
 const LINE = `stroke="#b9b6b0" stroke-width="0.8"`;
 const SOFT = `stroke="#cfccc6" stroke-width="0.8"`;
 
-type Draw = (w: number, h: number) => string;
+type Draw = (w: number, h: number, f?: Furniture) => string;
 
 const STEP = `stroke="#8d8a86" stroke-width="1.6" fill="none"`;
 const STEP_CUT = `stroke="#8d8a86" stroke-width="1.6" fill="none" stroke-dasharray="9 6"`;
 const RAIL = `stroke="#6b6462" stroke-width="3.2" fill="none" stroke-linecap="square"`;
 
 /**
- * Treppe in Draufsicht. Bei Drehung 0 führt sie nach oben (kleineres y), der Antritt liegt unten.
- * Der Teil oberhalb der Schnittlinie ist gestrichelt, ein Pfeil zeigt die Laufrichtung aufwärts.
- * `winder`: Der Antritt liegt seitlich rechts, die ersten Stufen sind um den Pfosten gewendelt.
+ * Treppe in Draufsicht. Bei Drehung 0 steigt sie nach oben (kleineres y), das untere Ende liegt unten.
+ * Führt sie aufwärts, ist der Teil oberhalb der Schnittlinie gestrichelt. Führt sie abwärts, sieht
+ * man sie ganz, und der Pfeil zeigt vom oberen Ende hinunter.
+ * `winder`: Das untere Ende liegt seitlich rechts, die ersten Stufen sind um den Pfosten gewendelt.
+ * `entry` verlängert diesen Antritt um gerade Stufen, die rechts über die Laufbreite hinausragen.
  */
 const stairs =
   (winder: boolean, mirror = false): Draw =>
-  (w, h) => {
+  (w, h, f) => {
     const l = -w / 2;
     const r = w / 2;
     const t = -h / 2;
     const b = h / 2;
+    const down = !!f?.down;
+    const entry = winder ? Math.max(0, f?.entry ?? 0) : 0;
     // Unterkante des geraden Laufs: bei der gewendelten Treppe beginnt er über dem Wendelquadrat
     const base = winder ? Math.max(t + 40, b - w) : b;
     const run = base - t;
     const count = Math.max(3, Math.round(run / 27));
     const tread = run / count;
-    const cut = Math.max(1, Math.round(count * 0.45));
+    const cut = down ? count : Math.max(1, Math.round(count * 0.45));
     const cutY = base - cut * tread;
-    let s = `<rect x="${n(l)}" y="${n(t)}" width="${n(w)}" height="${n(h)}" fill="#ebe7df" fill-opacity="0.55"/>`;
+    const UP = down ? STEP : STEP_CUT;
+    let s = `<path d="M${n(l)} ${n(t)}H${n(r)}V${n(winder ? base : b)}${winder ? `H${n(r + entry)}V${n(b)}` : ""}H${n(l)}Z" fill="#ebe7df" fill-opacity="0.55"/>`;
     // Durchgezogener unterer Teil
-    s += `<path d="M${n(l)} ${n(cutY)}V${n(b)}H${n(r)}${winder ? "" : `V${n(cutY)}`}" ${STEP}/>`;
-    for (let i = winder ? 0 : 1; i <= cut; i++) {
+    s += `<path d="M${n(l)} ${n(cutY)}V${n(b)}H${n(r + entry)}${winder ? "" : `V${n(cutY)}`}" ${STEP}/>`;
+    for (let i = winder ? 0 : 1; i <= Math.min(cut, count - 1); i++) {
       const y = base - i * tread;
       s += `<line x1="${n(l)}" y1="${n(y)}" x2="${n(r)}" y2="${n(y)}" ${STEP}/>`;
     }
-    // Gestrichelter Teil oberhalb der Schnittlinie
-    s += `<path d="M${n(l)} ${n(cutY)}V${n(t)}H${n(r)}V${n(cutY)}" ${STEP_CUT}/>`;
+    // Teil oberhalb der Schnittlinie
+    s += `<path d="M${n(l)} ${n(cutY)}V${n(t)}H${n(r)}V${n(cutY)}" ${UP}/>`;
     for (let i = cut + 1; i < count; i++) {
       const y = base - i * tread;
-      s += `<line x1="${n(l)}" y1="${n(y)}" x2="${n(r)}" y2="${n(y)}" ${STEP_CUT}/>`;
+      s += `<line x1="${n(l)}" y1="${n(y)}" x2="${n(r)}" y2="${n(y)}" ${UP}/>`;
     }
-    let walk: string;
+    // Lauflinie: Punkte von unten (Antritt) nach oben
+    const topY = t + tread * 0.9;
+    let cx = 0;
+    let lower: string;
+    let start: [number, number];
     if (winder) {
       // Wendelstufen fächern vom Pfosten (rechts, Unterkante des geraden Laufs) zur Außenkante auf
       const side = b - base;
       const fans = 5;
-      for (let i = 1; i < fans; i++) {
+      for (let i = entry ? 0 : 1; i < fans; i++) {
         const a = ((i * 90) / fans) * (Math.PI / 180); // 0 = senkrecht nach unten, 90 = nach links
         const dx = -Math.sin(a);
         const dy = Math.cos(a);
         const k = Math.min(dx ? w / -dx : Infinity, dy ? side / dy : Infinity);
         s += `<line x1="${n(r)}" y1="${n(base)}" x2="${n(r + dx * k)}" y2="${n(base + dy * k)}" ${STEP}/>`;
       }
+      // Gerade Stufen des Antrittsbereichs
+      const steps = Math.round(entry / 27);
+      for (let i = 1; i < steps; i++) {
+        const x = r + (i * entry) / steps;
+        s += `<line x1="${n(x)}" y1="${n(base)}" x2="${n(x)}" y2="${n(b)}" ${STEP}/>`;
+      }
       const rad = Math.min(w, side) / 2;
-      walk = `M${n(r)} ${n(base + rad)}A${n(rad)} ${n(rad)} 0 0 1 ${n(r - rad)} ${n(base)}`;
-      s += `<path d="${walk}L${n(r - rad)} ${n(cutY)}" ${STEP}/>`;
-      s += `<path d="M${n(r - rad)} ${n(cutY)}V${n(t + tread * 0.9)}" ${STEP_CUT}/>`;
-      const ax = r - rad;
-      s += `<path d="M${n(ax - 7)} ${n(t + tread * 0.9 + 9)}L${n(ax)} ${n(t + tread * 0.9)}L${n(ax + 7)} ${n(t + tread * 0.9 + 9)}" ${STEP}/>`;
-      s += `<path d="M${n(r)} ${n(cutY)}V${n(base)}" ${RAIL}/>`;
-      s += `<circle cx="${n(r)}" cy="${n(base)}" r="4.5" fill="#f4f2ee" stroke="#6b6462" stroke-width="2"/>`;
+      cx = r - rad;
+      start = [r + Math.max(0, entry - 8), base + rad];
+      lower = `M${n(start[0])} ${n(start[1])}H${n(r)}A${n(rad)} ${n(rad)} 0 0 1 ${n(cx)} ${n(base)}`;
+      s += `<path d="M${n(r)} ${n(cutY)}V${n(base)}${entry ? `H${n(r + entry)}` : ""}" ${RAIL}/>`;
+      s += `<circle cx="${n(r + entry)}" cy="${n(base)}" r="4.5" fill="#f4f2ee" stroke="#6b6462" stroke-width="2"/>`;
     } else {
-      s += `<path d="M0 ${n(b - tread * 0.4)}V${n(cutY)}" ${STEP}/>`;
-      s += `<path d="M0 ${n(cutY)}V${n(t + tread * 0.9)}" ${STEP_CUT}/>`;
-      s += `<path d="M-7 ${n(t + tread * 0.9 + 9)}L0 ${n(t + tread * 0.9)}L7 ${n(t + tread * 0.9 + 9)}" ${STEP}/>`;
-      s += `<circle cx="0" cy="${n(b - tread * 0.4)}" r="3" fill="#8d8a86"/>`;
+      start = [0, b - tread * 0.4];
+      lower = `M0 ${n(start[1])}`;
+    }
+    s += `<path d="${lower}L${n(cx)} ${n(cutY)}" ${STEP}/>`;
+    if (!down) s += `<path d="M${n(cx)} ${n(cutY)}V${n(topY)}" ${STEP_CUT}/>`;
+    if (down) {
+      // Abwärts: Start oben, Pfeilspitze am unteren Ende
+      s += `<circle cx="${n(cx)}" cy="${n(topY)}" r="3" fill="#8d8a86"/>`;
+      s += winder
+        ? `<path d="M${n(start[0] - 9)} ${n(start[1] - 7)}L${n(start[0])} ${n(start[1])}L${n(start[0] - 9)} ${n(start[1] + 7)}" ${STEP}/>`
+        : `<path d="M-7 ${n(start[1] - 9)}L0 ${n(start[1])}L7 ${n(start[1] - 9)}" ${STEP}/>`;
+    } else {
+      s += `<circle cx="${n(start[0])}" cy="${n(start[1])}" r="3" fill="#8d8a86"/>`;
+      s += `<path d="M${n(cx - 7)} ${n(topY + 9)}L${n(cx)} ${n(topY)}L${n(cx + 7)} ${n(topY + 9)}" ${STEP}/>`;
     }
     return mirror ? `<g transform="scale(-1 1)">${s}</g>` : s;
   };
@@ -329,7 +352,7 @@ const DRAW: Record<Furniture["type"], Draw> = {
 const FLAT = new Set<Furniture["type"]>(["shaft", "stairs_straight", "stairs_winder_left", "stairs_winder_right"]);
 
 export function drawFurniture(f: Furniture): string {
-  const body = DRAW[f.type](f.w, f.h);
+  const body = DRAW[f.type](f.w, f.h, f);
   const filter = FLAT.has(f.type) ? "" : ` filter="url(#fp-shadow-sm)"`;
   return `<g transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})"${filter}>${body}</g>`;
 }

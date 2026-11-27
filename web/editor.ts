@@ -130,6 +130,10 @@ export class Editor {
       furnH: HTMLInputElement;
       furnRot: HTMLInputElement;
       snap: HTMLInputElement;
+      stairOptions: HTMLElement;
+      stairDown: HTMLInputElement;
+      stairEntry: HTMLInputElement;
+      stairEntryField: HTMLElement;
     },
   ) {
     for (const [type, [label]] of Object.entries(CATALOG)) {
@@ -200,6 +204,25 @@ export class Editor {
         this.render();
       });
     }
+    const stair = () => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      return f?.type.startsWith("stairs") ? f : undefined;
+    };
+    ui.stairDown.addEventListener("change", () => {
+      const f = stair();
+      if (!f) return;
+      this.remember();
+      f.down = ui.stairDown.checked;
+      this.render();
+    });
+    ui.stairEntry.addEventListener("change", () => {
+      const f = stair();
+      const value = Number(ui.stairEntry.value);
+      if (!f || !Number.isFinite(value)) return;
+      this.remember();
+      f.entry = Math.min(400, Math.max(0, value));
+      this.render();
+    });
     ui.doorW.addEventListener("change", () => {
       const d = this.opening();
       const value = Number(ui.doorW.value);
@@ -379,6 +402,13 @@ export class Editor {
       }
       const f = kind === "furniture" ? this.plan.furniture[this.selected!.index] : undefined;
       this.ui.furnOptions.hidden = !f;
+      const isStair = !!f?.type.startsWith("stairs");
+      this.ui.stairOptions.hidden = !isStair;
+      if (f && isStair) {
+        this.ui.stairDown.checked = !!f.down;
+        this.ui.stairEntryField.hidden = !f.type.startsWith("stairs_winder");
+        if (document.activeElement !== this.ui.stairEntry) this.ui.stairEntry.value = String(Math.round(f.entry ?? 0));
+      }
       const door = this.opening();
       this.ui.doorOptions.hidden = !door;
       if (door && document.activeElement !== this.ui.doorW) {
@@ -891,7 +921,7 @@ export class Editor {
     const room = rooms.find((r) => r.type === wanted) ?? rooms.find((r) => r.type === "living") ?? rooms[0];
     const c = centroid(room.polygon);
     this.remember();
-    this.plan.furniture.push({ type, x: Math.round(c.x), y: Math.round(c.y), w, h, rotation: 0 });
+    this.plan.furniture.push({ type, x: Math.round(c.x), y: Math.round(c.y), w, h, rotation: 0, entry: 0, down: false });
     this.selected = { kind: "furniture", index: this.plan.furniture.length - 1 };
     this.setTool("select");
   }

@@ -362,7 +362,9 @@
       "y": 180,
       "w": 190,
       "h": 204,
-      "rotation": 270
+      "rotation": 270,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "nightstand",
@@ -370,7 +372,9 @@
       "y": 62,
       "w": 44,
       "h": 44,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "nightstand",
@@ -378,7 +382,9 @@
       "y": 298,
       "w": 44,
       "h": 44,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "wardrobe",
@@ -386,7 +392,9 @@
       "y": 446,
       "w": 326,
       "h": 60,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "bathtub",
@@ -394,7 +402,9 @@
       "y": 38,
       "w": 180,
       "h": 76,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "toilet",
@@ -402,7 +412,9 @@
       "y": 118,
       "w": 38,
       "h": 60,
-      "rotation": 90
+      "rotation": 90,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "washbasin",
@@ -410,7 +422,9 @@
       "y": 196,
       "w": 58,
       "h": 48,
-      "rotation": 90
+      "rotation": 90,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "wardrobe",
@@ -418,7 +432,9 @@
       "y": 302,
       "w": 64,
       "h": 73,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "kitchen_counter",
@@ -426,7 +442,9 @@
       "y": 225.5,
       "w": 60,
       "h": 226,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "kitchen_counter",
@@ -434,7 +452,9 @@
       "y": 142.5,
       "w": 241,
       "h": 60,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "kitchen_counter",
@@ -442,7 +462,9 @@
       "y": 230,
       "w": 60,
       "h": 115,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "stove",
@@ -450,7 +472,9 @@
       "y": 162,
       "w": 60,
       "h": 60,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "sink",
@@ -458,7 +482,9 @@
       "y": 245,
       "w": 60,
       "h": 90,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "shaft",
@@ -466,7 +492,9 @@
       "y": 313.5,
       "w": 50,
       "h": 50,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "dining_table",
@@ -474,7 +502,9 @@
       "y": 62,
       "w": 80,
       "h": 112,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "chair",
@@ -482,7 +512,9 @@
       "y": 36,
       "w": 44,
       "h": 44,
-      "rotation": 270
+      "rotation": 270,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "chair",
@@ -490,7 +522,9 @@
       "y": 88,
       "w": 44,
       "h": 44,
-      "rotation": 270
+      "rotation": 270,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "chair",
@@ -498,7 +532,9 @@
       "y": 36,
       "w": 44,
       "h": 44,
-      "rotation": 90
+      "rotation": 90,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "chair",
@@ -506,7 +542,9 @@
       "y": 88,
       "w": 44,
       "h": 44,
-      "rotation": 90
+      "rotation": 90,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "armchair",
@@ -514,7 +552,9 @@
       "y": 285,
       "w": 76,
       "h": 76,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "armchair",
@@ -522,7 +562,9 @@
       "y": 285,
       "w": 76,
       "h": 76,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "coffee_table",
@@ -530,7 +572,9 @@
       "y": 353,
       "w": 120,
       "h": 52,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "sofa",
@@ -538,7 +582,9 @@
       "y": 430,
       "w": 200,
       "h": 86,
-      "rotation": 180
+      "rotation": 180,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "shelf",
@@ -546,7 +592,9 @@
       "y": 340,
       "w": 50,
       "h": 262,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "plant",
@@ -554,7 +602,9 @@
       "y": 150,
       "w": 56,
       "h": 56,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "balcony_table",
@@ -562,7 +612,9 @@
       "y": -20,
       "w": 70,
       "h": 70,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "balcony_chair",
@@ -570,7 +622,9 @@
       "y": -20,
       "w": 52,
       "h": 52,
-      "rotation": 270
+      "rotation": 270,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "balcony_chair",
@@ -578,7 +632,9 @@
       "y": -20,
       "w": 52,
       "h": 52,
-      "rotation": 90
+      "rotation": 90,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "flower_box",
@@ -586,7 +642,9 @@
       "y": -84,
       "w": 62,
       "h": 16,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     },
     {
       "type": "flower_box",
@@ -594,7 +652,9 @@
       "y": -84,
       "w": 62,
       "h": 16,
-      "rotation": 0
+      "rotation": 0,
+      "entry": 0,
+      "down": false
     }
   ]
 }

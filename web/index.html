@@ -90,6 +90,10 @@
           <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
           <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten</label>
         </div>
+        <div id="stairoptions" class="toolbar sub" hidden>
+          <label class="check"><input id="stair-down" type="checkbox" /> Treppe führt nach unten</label>
+          <label id="stair-entry-field" class="field" title="Gerade Stufen, die neben dem Pfosten seitlich über die Laufbreite hinausragen">Antritt seitlich <input id="stair-entry" type="number" min="0" max="400" step="1" /> cm</label>
+        </div>
         <div id="tracecontrols" class="toolbar" hidden>
           <label class="slider">Pauspapier
             <input id="trace-opacity" type="range" min="0" max="100" value="0" />
