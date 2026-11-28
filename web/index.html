@@ -102,6 +102,7 @@
             <button id="e-undo" class="secondary" type="button">Rückgängig</button>
             <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
             <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
+            <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen</button>
           </div>
           <div id="walloptions" class="toolbar sub" hidden>
             <label class="field">Dicke
@@ -141,6 +142,21 @@
               <input id="t-color" type="color" title="Farbe" /></label>
           </div>
           <div id="flooroptions" class="toolbar sub" hidden>
+            <label class="field">Raumart <span class="info" tabindex="0" data-tip="Bestimmt Farbe und Standardbelag des Raums. Balkon und Terrasse zählen als Außenfläche ohne Wände.">i</span>
+              <select id="r-type">
+                <option value="living">Wohnen</option>
+                <option value="kitchen">Küche</option>
+                <option value="bedroom">Schlafen</option>
+                <option value="kids">Kind</option>
+                <option value="bath">Bad</option>
+                <option value="wc">WC</option>
+                <option value="hallway">Flur</option>
+                <option value="storage">Abstellraum</option>
+                <option value="balcony">Balkon, Terrasse</option>
+                <option value="other">Sonstiges</option>
+              </select>
+            </label>
+            <span id="r-area" class="seglabel"></span>
             <label class="field">Bodenbelag <span class="info" tabindex="0" data-tip="Belag dieses Raums. „Nach Raumart“ nimmt Fliesen für Küche und Bad und sonst einen ruhigen Boden. An Türen läuft der Belag bis zur Flucht des Türanschlags. Die Transparenz hellt den Belag auf, damit er zum Blatt passt.">i</span>
               <select id="f-kind">
                 <option value="">Nach Raumart</option>
@@ -173,6 +189,7 @@
             </label>
             <label class="field">Breite <input id="f-w" type="number" min="5" max="1000" step="1" /> cm</label>
             <label class="field">Tiefe <input id="f-h" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label id="f-z-field" class="field">Höhe <input id="f-z" type="number" min="1" max="400" step="1" placeholder="auto" /> cm <span class="info" tabindex="0" data-tip="Höhe des Objekts in der 3D-Ansicht, vom Boden gemessen. Ein leeres Feld nimmt die übliche Höhe, beim Schornstein die volle Raumhöhe. Im Grundriss ändert sich nichts.">i</span></label>
             <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
             <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten <span class="info" tabindex="0" data-tip="Möbel legen sich beim Ziehen an nahe Wände an. Die Alt-Taste hält das Einrasten an.">i</span></label>
           </div>
@@ -214,7 +231,7 @@
           </div>
         </section>
 
-        <section class="sec">
+        <section id="sec-view" class="sec fold">
           <h3>Ansicht</h3>
           <label class="field stack">Titel <input id="p-title" type="text" class="wide" /></label>
           <label class="field stack">Hinweis <input id="p-note" type="text" class="wide" /></label>
@@ -228,7 +245,7 @@
               <option value="scandi">Skandinavisch</option>
             </select>
           </label>
-          <label class="field stack">Adresse <span class="info" tabindex="0" data-tip="Adresse des Objekts. „Auf Karte ausrichten“ legt den Plan dort auf eine Karte von OpenStreetMap. Plan verschieben und drehen, bis er auf dem Gebäude liegt, dann wird die Nordrichtung übernommen. Die Adresse wird dafür an die Adresssuche von OpenStreetMap geschickt, die Kartenbilder lädt dein Browser direkt von dort.">i</span> <input id="p-address" type="text" class="wide" placeholder="Straße Hausnummer, Ort" /></label>
+          <label class="field stack">Adresse <span class="info" tabindex="0" data-tip="Adresse des Objekts. „Auf Karte ausrichten“ legt den Plan dort auf eine Karte von OpenStreetMap, die Adresse lässt sich auch dort eingeben. Plan verschieben und drehen, bis er auf dem Gebäude liegt, dann wird die Nordrichtung übernommen. Die Adresse wird dafür an die Adresssuche von OpenStreetMap geschickt, die Kartenbilder lädt dein Browser direkt von dort.">i</span> <input id="p-address" type="text" class="wide" placeholder="Straße Hausnummer, Ort" /></label>
           <button id="map-open" class="secondary full" type="button">Auf Karte ausrichten</button>
           <div class="northrow">
             <label class="field">Norden <input id="p-north" type="number" min="0" max="359" step="5" placeholder="–" class="narrow" /> °</label>
@@ -245,7 +262,7 @@
           </div>
         </section>
 
-        <section class="sec">
+        <section id="sec-banner" class="sec fold">
           <h3>Banner <span class="info" tabindex="0" data-tip="Banner mit Maklerlogo auf dem Blatt. Vorlage wählen oder ein SVG-Logo ablegen, um einen neuen Banner anzulegen. Schriftdateien (TTF, OTF, WOFF) wandern in die Schriftbibliothek. Der Banner rastet beim Ziehen am Seitenrand ein, mit Strg lässt er sich frei setzen. Texte lassen sich einzeln ziehen. „Speichern“ legt den Banner als Vorlage ab.">i</span></h3>
           <div id="bannerpanel">
             <select id="banner-select" class="full"><option value="">Kein Banner</option></select>
@@ -267,7 +284,7 @@
           </div>
         </section>
 
-        <section class="sec">
+        <section id="sec-export" class="sec fold">
           <h3>Speichern und Export</h3>
           <div id="savebar" class="toolbar downloads" hidden>
             <button id="save" class="secondary" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
@@ -313,6 +330,8 @@
   <div id="tip" class="tip" hidden></div>
 <dialog id="mapdialog" class="mapdialog">
   <div class="mapdialog-head"><strong>Plan auf der Karte ausrichten</strong> <span class="info" tabindex="0" data-tip="Den Plan mit der Maus auf das Gebäude ziehen und mit dem Regler drehen, bis die Umrisse passen. Der rote Pfeil zeigt die Oberkante des Plans. „Übernehmen“ trägt die Nordrichtung ein.">i</span>
+    <input id="map-address" type="text" class="mapaddress" placeholder="Straße Hausnummer, PLZ Ort" />
+    <button id="map-search" type="button">Suchen</button>
     <span id="map-status" class="minihint"></span></div>
   <div id="map" class="mapstage"></div>
   <div class="mapdialog-foot">

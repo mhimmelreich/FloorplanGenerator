@@ -208,7 +208,15 @@ export class View3D {
       }
     }
 
-    for (const f of plan.furniture) this.furniture(f, model, plan.look);
+    for (const f of plan.furniture) {
+      this.furniture(f, model, plan.look);
+      // Eigene Höhe: Das fertige Möbel wird vom Boden aus auf die gewünschte Höhe gestreckt
+      const built = model.children[model.children.length - 1];
+      if (f.height && f.height > 0 && built && !f.type.startsWith("stairs")) {
+        const top = new THREE.Box3().setFromObject(built).max.y;
+        if (top > 0.001) built.scale.y = (f.height * M) / top;
+      }
+    }
 
     // Unsichtbare Decke über allen Innenräumen: Sie ist nur für den Schattenwurf da, damit beim
     // Sonnenlauf Licht allein durch Fenster und Türen fällt, als wäre die Wohnung geschlossen.

@@ -14,7 +14,7 @@ export interface RenderOptions {
   /** Im Editor ausgewähltes Element, wird hervorgehoben. */
   selected?: Selection;
   /** Hilfslinie des Editors beim Ziehen einer Mauer. */
-  guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
+  guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean };
   /** Mehrere gemeinsam ausgewählte Möbel (Indizes). Ab zwei werden nur Rahmen gezeigt, keine Griffe. */
   selectedGroup?: number[];
   /** Rahmen der Mehrfachauswahl, an dem die Griffe sitzen */
@@ -86,7 +86,7 @@ export function groupFrame(items: Box[], rotation: number): Box {
 }
 
 export interface Selection {
-  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text" | "edge" | "dimnote";
+  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text" | "edge" | "dimnote" | "title" | "note";
   index: number;
 }
 
@@ -133,6 +133,61 @@ function distToPolygon(p: Point, poly: Point[]): number {
     d = Math.min(d, distToSegment(p, poly[i], poly[(i + 1) % poly.length]));
   }
   return d;
+}
+
+/**
+ * Teilt einen Raum entlang der Geraden durch a und b. Geschnitten wird an den beiden Raumkanten, die
+ * der Mitte der gezogenen Linie am nächsten liegen. Liefert die zwei Teilflächen oder nichts, wenn
+ * die Linie den Raum nicht sauber durchquert.
+ */
+export function splitPolygon(poly: Point[], a: Point, b: Point): [Point[], Point[]] | undefined {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len < 1 || poly.length < 3) return undefined;
+  const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  let before: { t: number; i: number; p: Point } | undefined;
+  let after: { t: number; i: number; p: Point } | undefined;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    const e = { x: q.x - p.x, y: q.y - p.y };
+    const det = d.x * e.y - d.y * e.x;
+    if (Math.abs(det) < 1e-9) continue;
+    const t = ((p.x - m.x) * e.y - (p.y - m.y) * e.x) / det;
+    const s = ((p.x - m.x) * d.y - (p.y - m.y) * d.x) / det;
+    if (s < 0 || s >= 1) continue;
+    const hit = { t, i, p: { x: Math.round((m.x + d.x * t) * 10) / 10, y: Math.round((m.y + d.y * t) * 10) / 10 } };
+    if (t < 0 && (!before || t > before.t)) before = hit;
+    if (t >= 0 && (!after || t < after.t)) after = hit;
+  }
+  if (!before || !after || before.i === after.i) return undefined;
+  const walk = (from: typeof before, to: typeof before) => {
+    const out: Point[] = [from.p];
+    for (let i = (from.i + 1) % poly.length; ; i = (i + 1) % poly.length) {
+      out.push(poly[i]);
+      if (i === to.i) break;
+    }
+    out.push(to.p);
+    return out.filter((p, k) => {
+      const prev = out[(k + out.length - 1) % out.length];
+      return Math.hypot(p.x - prev.x, p.y - prev.y) > 0.5;
+    });
+  };
+  const one = walk(before, after);
+  const two = walk(after, before);
+  if (one.length < 3 || two.length < 3) return undefined;
+  return [one, two];
+}
+
+/** Fläche eines Polygons in cm² */
+export function polygonArea(poly: Point[]): number {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    sum += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(sum) / 2;
 }
 
 export function centroid(poly: Point[]): Point {
@@ -792,15 +847,23 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   }
 
   // Überschrift und Hinweis
+  const frame = (x0: number, y: number, wide: number, high: number) =>
+    `<rect x="${n(x0 - u * 0.4)}" y="${n(y - high * 0.95)}" width="${n(wide + u * 0.8)}" height="${n(high * 1.35)}" fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}" stroke-dasharray="${n(u * 0.6)} ${n(u * 0.4)}" pointer-events="none"/>`;
   if (plan.title.trim()) {
+    const x = plan.titlePos?.x ?? vx + u * 2.2;
+    const y = plan.titlePos?.y ?? vy + u * 10;
     out.push(
-      `<text x="${n(vx + u * 2.2)}" y="${n(vy + u * 10)}" font-size="${n(u * 2.3)}" font-weight="700" fill="#3a3a3a" data-edit="title">${esc(plan.title)}</text>`,
+      `<text x="${n(x)}" y="${n(y)}" font-size="${n(u * 2.3)}" font-weight="700" fill="#3a3a3a" data-edit="title" style="cursor:move">${esc(plan.title)}</text>`,
     );
+    if (options.selected?.kind === "title") out.push(frame(x, y, plan.title.length * u * 1.3, u * 2.3));
   }
   if (note) {
+    const x = plan.notePos?.x ?? vx + pageW - u * 2.2;
+    const y = plan.notePos?.y ?? vy + pageH - u * 2.6;
     out.push(
-      `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end" data-edit="note">${esc(note)}</text>`,
+      `<text x="${n(x)}" y="${n(y)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end" data-edit="note" style="cursor:move">${esc(note)}</text>`,
     );
+    if (options.selected?.kind === "note") out.push(frame(x - note.length * u * 0.62, y, note.length * u * 0.62, u * 1.15));
   }
   // Hinweis zur Bemaßung, über dem Hinweis unten rechts und verschiebbar
   if (options.dimensions) {
@@ -1064,10 +1127,10 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   }
   if (options.guide) {
     const g = options.guide;
-    const color = g.remove ? "#d5463d" : "#2f7fd1";
+    const color = g.split ? "#e08a1e" : g.remove ? "#d5463d" : "#2f7fd1";
     const len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
     out.push(
-      `<line x1="${n(g.a.x)}" y1="${n(g.a.y)}" x2="${n(g.b.x)}" y2="${n(g.b.y)}" stroke="${color}" stroke-opacity="0.7" stroke-width="${n(g.thickness ?? 12)}"/>`,
+      `<line x1="${n(g.a.x)}" y1="${n(g.a.y)}" x2="${n(g.b.x)}" y2="${n(g.b.y)}" stroke="${color}" stroke-opacity="0.7" stroke-width="${n(g.thickness ?? 12)}"${g.split ? ` stroke-dasharray="${n(u * 1.2)} ${n(u * 0.8)}"` : ""}/>`,
     );
     if (len > 5) {
       const text = `${Math.round(len)} cm`;

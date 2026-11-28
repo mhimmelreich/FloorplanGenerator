@@ -6,6 +6,8 @@ import {
   distToSegment,
   inPolygon,
   centroid,
+  splitPolygon,
+  polygonArea,
   furnitureHandles,
   groupFrame,
   liesOnWall,
@@ -57,7 +59,7 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   hedge: ["Hecke", 200, 50],
 };
 
-type Tool = "select" | "wall-add" | "wall-remove" | "trace";
+type Tool = "select" | "wall-add" | "wall-remove" | "room-split" | "trace";
 type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
@@ -66,9 +68,26 @@ const HINTS: Record<Tool, string> = {
   "wall-add":
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
+  "room-split":
+    "Ziehe eine Linie quer durch einen Raum, dort wo der neue Bereich beginnt, zum Beispiel zwischen Wohnen und offener Küche. Der Raum wird an der Linie geteilt, ohne dass eine Wand entsteht. Der neue Teil bekommt einen eigenen Namen und eine eigene Fläche. Ein frei gesetzter Text im neuen Teil wird als Raumname übernommen. Umschalt zieht frei.",
   trace:
     "Aufbügeln legt den Originalplan deckungsgleich auf das Ergebnis: Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, ab dem dritten wird entzerrt. Beliebig viele Punkte sind möglich, ab dem fünften wird über alle ausgeglichen. Punkte lassen sich nachziehen, ein Rechtsklick entfernt einen Punkt. „Fixieren“ übernimmt die Lage.",
 };
+
+/** Raumart, die zu einem Raumnamen passt */
+function roomTypeOf(name: string): FloorPlan["rooms"][number]["type"] | undefined {
+  const n = name.toLowerCase();
+  if (/küche|kochen/.test(n)) return "kitchen";
+  if (/wc|toilette/.test(n)) return "wc";
+  if (/bad|dusch/.test(n)) return "bath";
+  if (/kind/.test(n)) return "kids";
+  if (/schlaf|gast/.test(n)) return "bedroom";
+  if (/flur|diele|gang/.test(n)) return "hallway";
+  if (/abst|lager|hwr|hausw|keller|technik|speis/.test(n)) return "storage";
+  if (/balkon|terrasse|loggia/.test(n)) return "balcony";
+  if (/wohn|ess/.test(n)) return "living";
+  return undefined;
+}
 
 /** Editor für das fertige Ergebnis: arbeitet direkt auf dem Grundriss-Modell und zeichnet es neu. */
 export class Editor {
@@ -94,7 +113,7 @@ export class Editor {
     door?: { length: number; grab: Point; probe: ReturnType<typeof wallProbe> };
     edges?: { a: Point; b: Point }[];
   };
-  private guide?: { a: Point; b: Point; remove: boolean; thickness?: number };
+  private guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean };
   private tipFrame = 0;
   /** Gemeinsam ausgewählte Möbel (Indizes), per Strg+Klick oder über eine Gruppe */
   private multi: number[] = [];
@@ -108,6 +127,8 @@ export class Editor {
   private zoom = { k: 1, x: 0, y: 0 };
   private pan?: { cx: number; cy: number; x: number; y: number };
   private guideMoved = false;
+  /** Abschnitte, die trotz Auswahl von Hand aufgeklappt wurden */
+  private unfolded = new Set<string>();
   /** Richtung der Referenzwand in Grad, sobald eine übernommen wurde */
   private refAngle?: number;
   private frame = 0;
@@ -315,6 +336,9 @@ export class Editor {
       edit((plan) => {
         if (sel?.kind === "label") this.labelRoom(sel.index).name = value;
         else if (sel?.kind === "text" && plan.texts?.[sel.index]) plan.texts[sel.index].text = value;
+        else if (sel?.kind === "title") plan.title = value;
+        else if (sel?.kind === "note") plan.note = value;
+        else if (sel?.kind === "dimnote") plan.dimNote = { ...plan.dimNote, text: value };
       });
     });
     const floorEdit = (change: (room: FloorPlan["rooms"][number]) => void) => {
@@ -374,9 +398,31 @@ export class Editor {
         input.select();
       }, 50);
     });
+    for (const fold of document.querySelectorAll<HTMLElement>(".sec.fold")) {
+      fold.querySelector("h3")?.addEventListener("click", () => {
+        if (!fold.classList.contains("collapsed")) return;
+        this.unfolded.add(fold.id);
+        this.render();
+      });
+    }
+    el<HTMLInputElement>("f-z").addEventListener("change", (event) => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      if (!f) return;
+      this.remember();
+      const value = Number((event.target as HTMLInputElement).value);
+      if (value > 0) f.height = Math.min(400, value);
+      else delete f.height;
+      this.render();
+    });
+    el<HTMLSelectElement>("r-type").addEventListener("change", (event) => {
+      if (this.selected?.kind !== "label" || !this.plan) return;
+      this.remember();
+      this.labelRoom(this.selected.index).type = (event.target as HTMLSelectElement).value as FloorPlan["rooms"][number]["type"];
+      this.render();
+    });
     container.addEventListener("dblclick", (event) => {
       const target = (event.target as Element).closest?.("[data-edit]");
-      const id = target?.getAttribute("data-edit") === "title" ? "p-title" : target?.getAttribute("data-edit") === "note" ? "p-note" : target?.getAttribute("data-edit") === "dimnote" ? "p-dimnote" : this.selected?.kind === "label" || this.selected?.kind === "text" ? "t-text" : "";
+      const id = target || this.selected?.kind === "label" || this.selected?.kind === "text" ? "t-text" : "";
       if (!id) return;
       const input = el<HTMLInputElement>(id);
       input.focus();
@@ -670,7 +716,7 @@ export class Editor {
       this.ui.entrance.disabled = kind !== "door";
       this.ui.entrance.textContent =
         kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";
-      this.ui.remove.disabled = !kind || kind === "label" || kind === "edge";
+      this.ui.remove.disabled = !kind || kind === "label" || kind === "edge" || kind === "title" || kind === "note" || kind === "dimnote";
       this.ui.undo.disabled = !this.undoStack.length;
       this.ui.traceFix.hidden = this.tool !== "trace";
       this.ui.traceReset.hidden = this.tool !== "trace";
@@ -696,11 +742,13 @@ export class Editor {
       this.ui.flueOptions.hidden = f?.type !== "shaft";
       if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(f.flues ?? 0);
       if (f?.type === "shaft" && document.activeElement !== this.ui.flueSize) this.ui.flueSize.value = String(f.flueSize ?? 0);
-      const textKind = kind === "label" || kind === "text";
+      const sheetText = kind === "title" ? this.plan.title : kind === "note" ? (this.plan.note ?? "Plan, nicht maßstäblich") : kind === "dimnote" ? (this.plan.dimNote?.text ?? DIM_NOTE) : undefined;
+      const textKind = kind === "label" || kind === "text" || sheetText !== undefined;
       const active = document.activeElement;
       const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
       byId("textoptions").hidden = !textKind;
       byId("t-style").hidden = kind !== "text";
+      byId("t-toggles").hidden = sheetText !== undefined;
       const look = kind === "label" ? this.labelRoom(this.selected!.index).style : kind === "text" ? this.plan.texts?.[this.selected!.index]?.style : undefined;
       for (const button of byId("t-toggles").querySelectorAll<HTMLButtonElement>("button")) {
         const key = button.dataset.style as "bold" | "underline" | "outline";
@@ -711,11 +759,14 @@ export class Editor {
         const floor = this.labelRoom(this.selected!.index).floor;
         const clear = Math.round((1 - (floor?.opacity ?? 1)) * 100);
         if (active !== byId("f-kind")) byId("f-kind").value = floor?.kind ?? "";
+        const picked = this.labelRoom(this.selected!.index);
+        byId("r-type").value = picked.type;
+        byId("r-area").textContent = `Fläche ${(polygonArea(picked.polygon) / 1e4).toFixed(1).replace(".", ",")} m²`;
         if (active !== byId("f-clear")) byId("f-clear").value = String(clear);
         byId("f-clear-value").textContent = `${clear} %`;
       }
       const freeText = kind === "text" ? this.plan.texts?.[this.selected!.index] : undefined;
-      if (textKind && active !== byId("t-text")) byId("t-text").value = freeText?.text ?? (kind === "label" ? this.labelRoom(this.selected!.index).name : "");
+      if (textKind && active !== byId("t-text")) byId("t-text").value = sheetText ?? freeText?.text ?? (kind === "label" ? this.labelRoom(this.selected!.index).name : "");
       if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
       if (freeText && active !== byId("t-color")) byId("t-color").value = /^#[0-9a-f]{6}$/i.test(freeText.color) ? freeText.color : "#3a3a3a";
       if (active !== byId("p-title")) byId("p-title").value = this.plan.title;
@@ -730,6 +781,12 @@ export class Editor {
       if (active !== byId("p-dimnote")) byId("p-dimnote").value = this.plan.dimNote?.text ?? DIM_NOTE;
       if (active !== byId("p-note")) byId("p-note").value = this.plan.note ?? "Plan, nicht maßstäblich";
       // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
+      // Mit einer Auswahl klappen die übrigen Abschnitte zu, damit nur das Nötige zu sehen ist
+      if (!kind) this.unfolded.clear();
+      const needed = kind === "banner" ? "sec-banner" : "";
+      for (const fold of document.querySelectorAll<HTMLElement>(".sec.fold")) {
+        fold.classList.toggle("collapsed", !!kind && this.tool === "select" && fold.id !== needed && !this.unfolded.has(fold.id));
+      }
       const section = document.getElementById("selsection");
       if (section) {
         section.hidden = !kind;
@@ -746,7 +803,11 @@ export class Editor {
                   : kind === "edge"
                     ? ["Wand", "Quer zur Wand ziehen verschiebt sie, die angrenzenden Räume wachsen oder schrumpfen mit. Sie rastet in die Flucht anderer Wände ein, so verschwindet ein Versatz. Alt hält das Einrasten an. Türen und Fenster der Wand wandern mit."]
                   : kind === "dimnote"
-                    ? ["Maßhinweis", "Ziehen verschiebt den Hinweis. Der Text steht unter Ansicht im Feld Maßhinweis."]
+                    ? ["Maßhinweis", "Ziehen verschiebt den Hinweis, im Feld Text lässt er sich ändern. Ein leeres Feld blendet ihn aus."]
+                  : kind === "title"
+                    ? ["Überschrift", "Ziehen verschiebt die Überschrift, im Feld Text lässt sie sich ändern. Ein Doppelklick springt direkt ins Feld. Entf setzt sie an ihren Platz zurück."]
+                  : kind === "note"
+                    ? ["Hinweis", "Ziehen verschiebt den Hinweis, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld. Entf setzt ihn an seinen Platz zurück."]
                   : kind === "text"
                     ? ["Text", "Ziehen verschiebt den Text. Inhalt, Größe und Farbe stehen in den Feldern. Entf löscht ihn."]
                   : kind === "door"
@@ -786,6 +847,9 @@ export class Editor {
         set(this.ui.furnW, f.w);
         set(this.ui.furnH, f.h);
         set(this.ui.furnRot, f.rotation);
+        const z = byId("f-z");
+        byId("f-z-field").hidden = f.type.startsWith("stairs") || f.type === "rug";
+        if (active !== z) z.value = f.height ? String(Math.round(f.height)) : "";
       }
       this.placeTrace();
       this.onRender?.();
@@ -1111,10 +1175,10 @@ export class Editor {
       this.render();
       return;
     }
-    const hitDim = this.tool === "select" && (event.target as Element).closest?.('[data-edit="dimnote"]');
+    const hitDim = this.tool === "select" && (event.target as Element).closest?.('[data-edit="dimnote"],[data-edit="title"],[data-edit="note"]');
     if (hitDim) {
       this.multi = [];
-      this.selected = { kind: "dimnote", index: 0 };
+      this.selected = { kind: hitDim.getAttribute("data-edit") as "dimnote" | "title" | "note", index: 0 };
       this.drag = { start: p, origin: { x: Number(hitDim.getAttribute("x")), y: Number(hitDim.getAttribute("y")) }, moved: false };
       this.render();
       return;
@@ -1221,9 +1285,53 @@ export class Editor {
       }
     } else {
       const remove = this.tool === "wall-remove";
-      this.guide = { a: p, b: p, remove, thickness: remove ? undefined : this.thickness() };
+      const split = this.tool === "room-split";
+      this.guide = { a: p, b: p, remove, split, thickness: split ? 5 : remove ? undefined : this.thickness() };
     }
     this.render();
+  }
+
+  /** Teilt den Raum unter der Linie in zwei Räume. Der Teil ohne den bisherigen Namen wird der neue Raum. */
+  private splitRoom(a: Point, b: Point) {
+    const plan = this.plan!;
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const room = plan.rooms.find((r) => r.polygon.length >= 3 && inPolygon(mid, r.polygon));
+    const parts = room && splitPolygon(room.polygon, a, b);
+    if (!room || !parts || parts.some((p) => polygonArea(p) < 5000)) {
+      this.note("Hier lässt sich kein Raum teilen. Ziehe die Linie quer durch den Raum, von Wand zu Wand.");
+      return;
+    }
+    this.remember();
+    const label = inPolygon(room.label, room.polygon) ? room.label : centroid(room.polygon);
+    const keep = inPolygon(label, parts[0]) ? 0 : inPolygon(label, parts[1]) ? 1 : polygonArea(parts[0]) >= polygonArea(parts[1]) ? 0 : 1;
+    const fresh = parts[1 - keep];
+    room.polygon = parts[keep];
+    if (!inPolygon(room.label, room.polygon)) room.label = centroid(room.polygon);
+    // Ein frei gesetzter Text im neuen Teil war als Raumname gedacht: Er wird zum Namen des Raums
+    const textIndex = (plan.texts ?? []).findIndex((t) => inPolygon({ x: t.x, y: t.y }, fresh));
+    const text = textIndex >= 0 ? plan.texts!.splice(textIndex, 1)[0] : undefined;
+    const name = text?.text.trim() || "Raum";
+    let n = plan.rooms.length + 1;
+    while (plan.rooms.some((r) => r.id === `r${n}`)) n++;
+    const c = centroid(fresh);
+    plan.rooms.push({
+      id: `r${n}`,
+      name,
+      type: roomTypeOf(name) ?? room.type,
+      polygon: fresh,
+      label: text ? { x: text.x, y: text.y } : inPolygon(c, fresh) ? c : fresh[0],
+    });
+    this.setTool("select");
+    const index = plan.rooms.filter((r) => r.polygon.length >= 3).length - 1;
+    this.selected = { kind: "label", index };
+    this.note(text ? `„${name}“ ist jetzt ein eigener Raum mit eigener Fläche.` : "Der neue Raum ist ausgewählt. Trage links seinen Namen ein.");
+    if (!text) {
+      requestAnimationFrame(() => {
+        const input = document.getElementById("t-text") as HTMLInputElement;
+        input.focus();
+        input.select();
+      });
+    }
   }
 
   private labelRoom(index: number) {
@@ -1292,6 +1400,11 @@ export class Editor {
           o.a = { x: a.x + g.nrm.x * delta, y: a.y + g.nrm.y * delta };
           o.b = { x: b.x + g.nrm.x * delta, y: b.y + g.nrm.y * delta };
         }
+        this.render();
+        return;
+      }
+      if (this.selected.kind === "title" || this.selected.kind === "note") {
+        this.plan![this.selected.kind === "title" ? "titlePos" : "notePos"] = { x: Math.round(this.drag.origin.x + dx), y: Math.round(this.drag.origin.y + dy) };
         this.render();
         return;
       }
@@ -1468,10 +1581,12 @@ export class Editor {
     const guide = this.guide;
     this.guide = undefined;
     // Ein Klick ohne Ziehen auf eine Wand übernimmt deren Dicke
-    if (guide && !guide.remove && !this.guideMoved && this.plan) this.adoptWall(guide.a);
+    if (guide && !guide.remove && !guide.split && !this.guideMoved && this.plan) this.adoptWall(guide.a);
     this.guideMoved = false;
     if (guide && this.plan && Math.hypot(guide.b.x - guide.a.x, guide.b.y - guide.a.y) > 15) {
-      if (guide.remove) {
+      if (guide.split) {
+        this.splitRoom(guide.a, guide.b);
+      } else if (guide.remove) {
         if (liesOnWall(this.plan, guide.a, guide.b)) {
           this.remember();
           this.plan.passages.push({ a: guide.a, b: guide.b });
@@ -1641,8 +1756,16 @@ export class Editor {
 
   private remove() {
     const sel = this.selected;
-    if (!sel || !this.plan || sel.kind === "label" || sel.kind === "edge" || sel.kind === "dimnote") return;
+    if (!sel || !this.plan || sel.kind === "label" || sel.kind === "edge") return;
     this.remember();
+    if (sel.kind === "title" || sel.kind === "note" || sel.kind === "dimnote") {
+      // Blatttexte werden nicht gelöscht, sondern an ihren Platz zurückgesetzt
+      if (sel.kind === "title") delete this.plan.titlePos;
+      else if (sel.kind === "note") delete this.plan.notePos;
+      else if (this.plan.dimNote) this.plan.dimNote = { text: this.plan.dimNote.text };
+      this.render();
+      return;
+    }
     if (sel.kind === "text") this.plan.texts?.splice(sel.index, 1);
     else if (sel.kind === "banner") delete this.plan.banner;
     else if (sel.kind === "bannertext") this.plan.banner?.texts.splice(sel.index, 1);

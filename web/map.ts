@@ -11,29 +11,58 @@ export function initMap(editor: Editor) {
   let update = () => {};
   let dispose = () => {};
 
-  document.getElementById("map-open")!.addEventListener("click", async () => {
-    const plan = editor.currentPlan();
-    const address = (document.getElementById("p-address") as HTMLInputElement).value.trim();
-    if (!plan) return;
-    if (!address) {
-      (document.getElementById("p-address") as HTMLInputElement).focus();
+  const field = document.getElementById("p-address") as HTMLInputElement;
+  const search = document.getElementById("map-address") as HTMLInputElement;
+  let recenter = (_zoom: number) => {};
+  let located = false;
+
+  /** Sucht die Adresse und setzt den Plan dorthin */
+  const find = async () => {
+    const address = search.value.trim();
+    if (!address || !state) {
+      search.focus();
       return;
     }
-    let { lat, lon } = plan.site?.address === address ? plan.site : ({} as { lat?: number; lon?: number });
-    if (lat === undefined || lon === undefined) {
-      const response = await fetch(`/api/geocode?q=${encodeURIComponent(address)}`);
-      const found = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        alertLine(found.error || "Die Adresssuche ist gerade nicht erreichbar.");
-        return;
-      }
-      ({ lat, lon } = found);
+    status.textContent = "Suche …";
+    const response = await fetch(`/api/geocode?q=${encodeURIComponent(address)}`).catch(() => undefined);
+    const found = (await response?.json().catch(() => ({}))) ?? {};
+    if (!response?.ok || found.lat === undefined) {
+      status.textContent = found.error || "Die Adresssuche ist gerade nicht erreichbar.";
+      return;
     }
+    state.lat = found.lat;
+    state.lon = found.lon;
+    located = true;
+    field.value = address;
+    status.textContent = "Plan auf das Gebäude ziehen und drehen, dann übernehmen.";
+    recenter(21);
+  };
+  document.getElementById("map-search")!.addEventListener("click", () => void find());
+  search.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void find();
+  });
+
+  document.getElementById("map-open")!.addEventListener("click", async () => {
+    const plan = editor.currentPlan();
+    if (!plan) return;
+    const address = field.value.trim();
+    search.value = address;
+    const known = !!address && plan.site?.address === address && plan.site.lat !== undefined && plan.site.lon !== undefined;
     const north = plan.compass?.north;
-    state = { lat: lat!, lon: lon!, rotation: plan.site?.address === address && plan.site.rotation !== undefined ? plan.site.rotation : north !== undefined ? (360 - north) % 360 : 0 };
-    status.textContent = "";
+    // Ohne bekannte Lage startet die Karte über dem Hochtaunuskreis, bis eine Adresse gefunden ist
+    state = {
+      lat: known ? plan.site!.lat! : 50.2267,
+      lon: known ? plan.site!.lon! : 8.6182,
+      rotation: known && plan.site!.rotation !== undefined ? plan.site!.rotation : north !== undefined ? (360 - north) % 360 : 0,
+    };
+    located = known;
+    status.textContent = address ? "" : "Adresse eingeben und suchen.";
     dialog.showModal();
-    await open(address);
+    await open(address, known ? 21 : 12);
+    if (address && !known) await find();
+    else if (!address) search.focus();
   });
 
   const alertLine = (text: string) => {
@@ -43,7 +72,7 @@ export function initMap(editor: Editor) {
     window.setTimeout(() => (toast.hidden = true), 4500);
   };
 
-  async function open(address: string) {
+  async function open(address: string, zoom: number) {
     const L = (await import("leaflet")).default;
     await import("leaflet/dist/leaflet.css");
     const plan = editor.currentPlan()!;
@@ -55,13 +84,18 @@ export function initMap(editor: Editor) {
     const w = maxX - minX;
     const h = maxY - minY;
     dispose();
-    const map = L.map(stage, { zoomAnimation: false, zoomSnap: 0.5 }).setView([state!.lat, state!.lon], 21);
+    const map = L.map(stage, { zoomAnimation: false, zoomSnap: 0.5 }).setView([state!.lat, state!.lon], zoom);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 22,
       maxNativeZoom: 19,
       attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
     }).addTo(map);
-    L.marker([state!.lat, state!.lon], { title: address, interactive: false, opacity: 0.6, icon: L.divIcon({ className: "mappin", iconSize: [12, 12] }) }).addTo(map);
+    const pin = L.marker([state!.lat, state!.lon], { title: address, interactive: false, opacity: 0.6, icon: L.divIcon({ className: "mappin", iconSize: [12, 12] }) }).addTo(map);
+    recenter = (z) => {
+      pin.setLatLng([state!.lat, state!.lon]);
+      map.setView([state!.lat, state!.lon], z);
+      update();
+    };
 
     // Umriss des Plans als Bild über der Karte, maßstäblich
     const overlay = document.createElement("div");
@@ -74,6 +108,7 @@ export function initMap(editor: Editor) {
     stage.append(overlay);
     update = () => {
       const s = state!;
+      overlay.hidden = !located;
       const metersPerPixel = (156543.03392 * Math.cos((s.lat * Math.PI) / 180)) / 2 ** map.getZoom();
       const at = map.latLngToContainerPoint([s.lat, s.lon]);
       const width = (w + pad * 2) / 100 / metersPerPixel;
@@ -103,6 +138,7 @@ export function initMap(editor: Editor) {
     dispose = () => {
       map.remove();
       overlay.remove();
+      recenter = () => {};
       dispose = () => {};
     };
     // Der Dialog hat seine Größe erst nach dem Öffnen
@@ -123,8 +159,8 @@ export function initMap(editor: Editor) {
   dialog.addEventListener("close", () => dispose());
   document.getElementById("map-apply")!.addEventListener("click", () => {
     const s = state;
-    const address = (document.getElementById("p-address") as HTMLInputElement).value.trim();
-    if (s) {
+    const address = field.value.trim();
+    if (s && located) {
       editor.change((plan) => {
         plan.site = { address, lat: s.lat, lon: s.lon, rotation: s.rotation };
         plan.compass = { north: (360 - s.rotation) % 360, show: plan.compass?.show ?? true };

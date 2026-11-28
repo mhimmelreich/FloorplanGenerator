@@ -119,6 +119,11 @@ body.wide #result { margin-bottom: 0; padding: 12px; }
 .sec:first-child { border-top: 0; padding-top: 0; }
 .sec h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .sec h3 #sel-title { color: var(--accent); }
+.sec.collapsed { padding-bottom: 0; }
+.sec.collapsed > :not(h3) { display: none !important; }
+.sec.collapsed h3 { cursor: pointer; }
+.sec.collapsed h3::after { content: "▸"; margin-left: auto; font-size: 13px; }
+.sec.collapsed h3 .info { display: none; }
 .sec .toolbar { margin-bottom: 8px; }
 .sec select.full { width: 100%; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--accent); border-radius: 6px; font: inherit; font-size: 14px; color: var(--accent); background: #fff; }
 .sec .actions button:disabled { display: none; }
@@ -213,6 +218,8 @@ body { padding-bottom: 28px; }
 .mapdialog[open] { display: flex; flex-direction: column; }
 .mapdialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .mapdialog-head, .mapdialog-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.mapaddress { flex: 0 1 340px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 14px; }
+.mapplan[hidden] { display: none; }
 .mapdialog-foot { border-top: 1px solid var(--line); }
 .mapdialog-foot .grow { flex: 1; }
 .mapdialog-foot input[type="range"] { width: 260px; }

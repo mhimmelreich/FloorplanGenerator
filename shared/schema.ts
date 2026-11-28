@@ -156,6 +156,8 @@ export const Furniture = z.object({
   rail: z.enum(["inner", "both", "none"]).optional(),
   /** Nur im Editor: Stil dieses Möbels. Ohne Angabe gilt der Stil des Plans. */
   look: z.enum(FURNITURE_LOOKS).optional(),
+  /** Nur im Editor: Höhe des Objekts in cm für die 3D-Ansicht. Ohne Angabe die übliche Höhe der Möbelart. */
+  height: z.number().optional(),
   /** Nur im Editor: Durchmesser eines Zuges in cm */
   flueSize: z.number().optional(),
 });
@@ -188,6 +190,9 @@ export const FloorPlan = z.object({
   note: z.string().optional(),
   /** Nur im Editor: Hinweis zur Bemaßung. Text und Lage (cm) nur, wenn sie vom Standard abweichen. */
   dimNote: z.object({ text: z.string().optional(), x: z.number().optional(), y: z.number().optional() }).optional(),
+  /** Nur im Editor: verschobene Lage von Überschrift und Hinweis (cm). Ohne Angabe oben links und unten rechts. */
+  titlePos: Point.optional(),
+  notePos: Point.optional(),
   /** Nur im Editor: frei platzierte Texte, Lage und Größe in cm */
   texts: z
     .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), style: TextStyle.optional() }))
@@ -297,7 +302,7 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, site: true, look: true, texts: true, compass: true }).extend({
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, titlePos: true, notePos: true, dimNote: true, site: true, look: true, texts: true, compass: true }).extend({
   rooms: z.array(Room.omit({ style: true, floor: true })), windows: z.array(
     Window.extend({
       depth: z
@@ -307,4 +312,4 @@ export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote
         ),
     }),
   ),
-  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true })) });
+  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true, height: true })) });
