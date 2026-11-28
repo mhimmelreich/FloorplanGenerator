@@ -492,6 +492,15 @@ export class Editor {
       if (body) {
         const cells = shaftCells({ ...body });
         const i = this.cellAt({ ...body, cells }, p);
+        this.activeCell = cells.length > 1 ? i : undefined;
+        this.render();
+        items.push(["Maße eingeben", "", () => {
+          setTimeout(() => {
+            const input = document.querySelectorAll<HTMLInputElement>('#body-cells .cell input[type="number"]')[i] ?? el<HTMLInputElement>("f-w");
+            input.focus();
+            input.select();
+          }, 80);
+        }]);
         items.push(["Schacht teilen", "", () => this.splitCell(body, i)]);
         for (const [value, name] of CELL_KINDS) {
           if (value !== cells[i].kind) {
@@ -839,6 +848,7 @@ export class Editor {
         guide: this.guide,
         wallHandles: this.tool === "select" ? this.wallHandles() : undefined,
         wallMark: this.edgeMark(),
+        cellMark: this.cellMark(),
         zoom: this.zoom.k,
       });
       const full = this.container.querySelector("svg")!.viewBox.baseVal;
@@ -1148,6 +1158,7 @@ export class Editor {
     const cell = f.cells![index];
     cell.w = widths[index] / 2;
     f.cells!.splice(index + 1, 0, { ...cell });
+    this.activeCell = index;
     this.render();
   }
 
@@ -1160,24 +1171,43 @@ export class Editor {
     f.cells!.forEach((c, i) => (c.w = widths[i]));
     f.cells!.splice(index, 1);
     widths.splice(index, 1);
+    this.activeCell = undefined;
     this.setBodyLength(f, widths.reduce((x, y) => x + y, 0));
     this.render();
   }
 
   private cellsShown = "";
+  /** Angeklickter Schacht des ausgewählten Baukörpers */
+  private activeCell?: number;
+
+  /** Umriss des angeklickten Schachts in Plankoordinaten */
+  private cellMark(): Point[] | undefined {
+    const f = this.body();
+    if (!f || this.activeCell === undefined || !f.cells || this.activeCell >= f.cells.length) return undefined;
+    const { along, spans } = shaftSpans(f);
+    const [from, to] = spans[this.activeCell];
+    const half = (along ? f.h : f.w) / 2;
+    const local: [number, number][] = along ? [[from, -half], [to, -half], [to, half], [from, half]] : [[-half, from], [half, from], [half, to], [-half, to]];
+    const rad = (f.rotation * Math.PI) / 180;
+    return local.map(([x, y]) => ({ x: f.x + x * Math.cos(rad) - y * Math.sin(rad), y: f.y + x * Math.sin(rad) + y * Math.cos(rad) }));
+  }
 
   /** Liste der Schächte im Bereich „Auswahl“: Art, Breite, runde Öffnung */
   private showCells(f: Furniture) {
     const box = document.getElementById("body-cells")!;
     const cells = f.cells?.length ? f.cells : shaftCells({ ...f });
     const widths = shaftSpans({ ...f, cells }).spans.map(([from, to]) => Math.round((to - from) * 2) / 2);
-    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round]), widths]);
+    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round]), widths, this.activeCell]);
     if (key === this.cellsShown || box.contains(document.activeElement)) return;
     this.cellsShown = key;
+    const head = document.createElement("div");
+    head.className = "cell head";
+    head.append(Object.assign(document.createElement("span"), { textContent: "Art des Schachts" }), Object.assign(document.createElement("span"), { textContent: "Breite cm" }));
     box.replaceChildren(
+      head,
       ...cells.map((cell, i) => {
         const row = document.createElement("div");
-        row.className = "cell";
+        row.className = i === this.activeCell ? "cell active" : "cell";
         const kind = document.createElement("select");
         kind.title = `Art von Schacht ${i + 1}`;
         for (const [value, name] of CELL_KINDS) kind.append(new Option(name, value, false, value === cell.kind));
@@ -1727,6 +1757,9 @@ export class Editor {
       const before = this.selected;
       this.selected = this.hit(p);
       const sel = this.selected;
+      // In einem unterteilten Baukörper merkt sich der Klick den getroffenen Schacht
+      const hitBody = sel?.kind === "furniture" ? this.plan!.furniture[sel.index] : undefined;
+      this.activeCell = hitBody?.type === "shaft" && (hitBody.cells?.length ?? 0) > 1 ? this.cellAt(hitBody, p) : undefined;
       if (sel?.kind !== "furniture") this.multi = [];
       if (sel?.kind === "furniture") {
         const all = this.plan!.furniture;

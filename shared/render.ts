@@ -19,6 +19,8 @@ export interface RenderOptions {
   wallHandles?: (Point & { deg?: number })[];
   /** Fläche der ausgewählten erkannten Wand */
   wallMark?: Point[];
+  /** Umriss des angeklickten Schachts in einem Baukörper */
+  cellMark?: Point[];
   /** Mehrere gemeinsam ausgewählte Möbel (Indizes). Ab zwei werden nur Rahmen gezeigt, keine Griffe. */
   selectedGroup?: number[];
   /** Rahmen der Mehrfachauswahl, an dem die Griffe sitzen */
@@ -1121,6 +1123,11 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     const half = (r.name.length * fs * 0.32) + fs * 0.4;
     out.push(
       `<rect x="${n(p.x - half)}" y="${n(p.y - fs * 0.8)}" width="${n(half * 2)}" height="${n(fs * 1.6)}" ${mark}/>`,
+    );
+  }
+  if (sel?.kind === "furniture" && options.cellMark?.length) {
+    out.push(
+      `<polygon points="${options.cellMark.map((q) => `${n(q.x)},${n(q.y)}`).join(" ")}" fill="#2f7fd1" fill-opacity="0.28" stroke="#2f7fd1" stroke-width="${n((u / (options.zoom ?? 1)) * 0.2)}"/>`,
     );
   }
   if (sel?.kind === "wall" || sel?.kind === "edge") {
