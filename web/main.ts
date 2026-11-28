@@ -619,7 +619,7 @@ function show(plan: FloorPlan, cost?: Cost, image?: string, saved?: string) {
   $("savebar").hidden = !saved;
   const save = $<HTMLButtonElement>("save");
   save.disabled = !saved;
-  save.title = saved ? "Speichert deinen Bearbeitungsstand zu dieser Erkennung" : "Nur für gespeicherte Erkennungen: Das Beispiel lässt sich nicht speichern.";
+  save.title = saved ? "Speichert deinen Bearbeitungsstand zu dieser Erkennung (Strg+S)" : "Nur für gespeicherte Erkennungen: Das Beispiel lässt sich nicht speichern.";
   editor.setPlan(plan);
   editor.setTrace(image, plan);
   costLine.hidden = !cost;

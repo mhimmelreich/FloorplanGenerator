@@ -47,13 +47,31 @@ export function initLibrary(editor: Editor) {
       list.append(head, grid);
     }
   };
+  const edit = document.getElementById("pane-edit")!;
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>(".paneltabs button")];
+  const search = document.getElementById("library-search") as HTMLInputElement;
   const show = (on: boolean) => {
     if (on && !built) build();
     panel.hidden = !on;
-    toggle.classList.toggle("active", on);
+    edit.hidden = on;
+    toggle.classList.toggle("on", on);
+    for (const tab of tabs) tab.classList.toggle("active", (tab.dataset.pane === "library") === on);
   };
   toggle.addEventListener("click", () => show(!!panel.hidden));
-  panel.querySelector(".library-close")!.addEventListener("click", () => show(false));
+  for (const tab of tabs) tab.addEventListener("click", () => show(tab.dataset.pane === "library"));
+  // Suche: zeigt nur Möbel, deren Name passt, leere Gruppen verschwinden
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    for (const grid of list.querySelectorAll<HTMLElement>(".library-grid")) {
+      let any = false;
+      for (const item of grid.querySelectorAll<HTMLElement>(".library-item")) {
+        item.hidden = !!q && !(item.textContent ?? "").toLowerCase().includes(q);
+        any ||= !item.hidden;
+      }
+      grid.hidden = !any;
+      (grid.previousElementSibling as HTMLElement).hidden = !any;
+    }
+  });
 
   // Ziehen mit der Maus oder dem Finger: Ein Abbild folgt dem Zeiger, Loslassen über dem Plan legt das Möbel ab
   let drag: { type: FurnitureType; x: number; y: number; ghost?: HTMLElement } | undefined;

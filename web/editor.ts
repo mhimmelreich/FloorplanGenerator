@@ -129,6 +129,9 @@ export class Editor {
   private guideMoved = false;
   /** Abschnitte, die trotz Auswahl von Hand aufgeklappt wurden */
   private unfolded = new Set<string>();
+  /** Abschnitte, die von Hand zugeklappt wurden. Der Zustand wird im Browser gemerkt. */
+  private closed = new Set<string>();
+  private bannerOpen = false;
   /** Richtung der Referenzwand in Grad, sobald eine übernommen wurde */
   private refAngle?: number;
   private frame = 0;
@@ -387,29 +390,86 @@ export class Editor {
         });
       });
     }
-    el("add-text").addEventListener("click", () => {
-      if (!this.plan) return;
-      this.setTool("select");
-      const view = { x: this.base.x + this.zoom.x, y: this.base.y + this.zoom.y, w: this.base.w / this.zoom.k, h: this.base.h / this.zoom.k };
-      edit((plan) => {
-        plan.texts = [...(plan.texts ?? []), { text: "Text", x: Math.round(view.x + view.w / 2), y: Math.round(view.y + view.h / 2), size: Math.round(this.unit() * 1.75), color: "#3a3a3a" }];
-      });
-      this.multi = [];
-      this.selected = { kind: "text", index: this.plan.texts!.length - 1 };
-      this.render();
-      const input = el<HTMLInputElement>("t-text");
-      setTimeout(() => {
-        input.focus();
-        input.select();
-      }, 50);
-    });
+    el("add-text").addEventListener("click", () => this.addText());
+    try {
+      for (const id of JSON.parse(localStorage.getItem("pw-folds") ?? "[]")) this.closed.add(String(id));
+    } catch {
+      // ohne Speicher bleiben alle Abschnitte offen
+    }
     for (const fold of document.querySelectorAll<HTMLElement>(".sec.fold")) {
-      fold.querySelector("h3")?.addEventListener("click", () => {
-        if (!fold.classList.contains("collapsed")) return;
-        this.unfolded.add(fold.id);
+      fold.querySelector("h3")?.addEventListener("click", (event) => {
+        if ((event.target as Element).closest(".info")) return;
+        if (fold.classList.contains("collapsed")) {
+          this.unfolded.add(fold.id);
+          this.closed.delete(fold.id);
+        } else {
+          this.unfolded.delete(fold.id);
+          this.closed.add(fold.id);
+        }
+        try {
+          localStorage.setItem("pw-folds", JSON.stringify([...this.closed]));
+        } catch {
+          // nicht merkbar, der Abschnitt klappt trotzdem
+        }
         this.render();
       });
     }
+    el("banner-toggle").addEventListener("click", () => {
+      this.bannerOpen = !this.bannerOpen;
+      this.render();
+    });
+    const menu = el("ctxmenu");
+    const closeMenu = () => (menu.hidden = true);
+    document.addEventListener("pointerdown", (event) => {
+      if (!menu.contains(event.target as Node)) closeMenu();
+    });
+    window.addEventListener("blur", closeMenu);
+    container.addEventListener("wheel", closeMenu, { passive: true });
+    container.addEventListener("contextmenu", (event) => {
+      if (this.tool === "trace" || !this.plan) return;
+      event.preventDefault();
+      const p = this.point(event);
+      if (!p) return;
+      if (this.tool !== "select") this.setTool("select");
+      const free = (event.target as Element).closest?.('[data-edit="text"]');
+      const sel: Selection | undefined = free ? { kind: "text", index: Number(free.getAttribute("data-index")) } : this.hit(p);
+      if (!sel || !(sel.kind === "furniture" && this.multi.includes(sel.index))) this.multi = [];
+      this.selected = sel;
+      this.render();
+      const kind = sel?.kind;
+      const items: [string, string, () => void][] = [];
+      const focusText = () => {
+        const input = el<HTMLInputElement>("t-text");
+        setTimeout(() => {
+          input.focus();
+          input.select();
+        }, 50);
+      };
+      if (kind === "furniture") items.push(["Um 90° drehen", "R", () => this.rotate()], ["Duplizieren", "Strg+D", () => this.duplicate()], ["Löschen", "Entf", () => this.remove()]);
+      else if (kind === "text") items.push(["Text ändern", "", focusText], ["Duplizieren", "Strg+D", () => this.duplicate()], ["Löschen", "Entf", () => this.remove()]);
+      else if (kind === "door") items.push(["Anschlag wechseln", "", () => ui.hinge.click()], ["Aufschlag wechseln", "", () => ui.swing.click()], [ui.entrance.textContent ?? "Haustür", "", () => ui.entrance.click()], ["Löschen", "Entf", () => this.remove()]);
+      else if (kind === "window" || kind === "wall") items.push(["Löschen", "Entf", () => this.remove()]);
+      else if (kind === "label") items.push(["Raum umbenennen", "", focusText]);
+      if (!kind || kind === "label" || kind === "edge") {
+        items.push(["Text hier einfügen", "T", () => this.addText(p)], ["Möbelbibliothek öffnen", "B", () => el("library-toggle").click()]);
+      }
+      menu.replaceChildren(
+        ...items.map(([name, keys, run]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.append(name);
+          if (keys) button.append(Object.assign(document.createElement("kbd"), { textContent: keys }));
+          button.addEventListener("click", () => {
+            closeMenu();
+            run();
+          });
+          return button;
+        }),
+      );
+      menu.hidden = false;
+      menu.style.left = `${Math.min(event.clientX, window.innerWidth - menu.offsetWidth - 8)}px`;
+      menu.style.top = `${Math.min(event.clientY, window.innerHeight - menu.offsetHeight - 8)}px`;
+    });
     el<HTMLInputElement>("f-z").addEventListener("change", (event) => {
       const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
       if (!f) return;
@@ -790,9 +850,16 @@ export class Editor {
       // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
       // Mit einer Auswahl klappen die übrigen Abschnitte zu, damit nur das Nötige zu sehen ist
       if (!kind) this.unfolded.clear();
+      const bannerPicked = kind === "banner" || kind === "bannertext";
+      byId("banner-more").hidden = !bannerPicked && !this.bannerOpen;
+      byId("banner-toggle").textContent = this.bannerOpen || bannerPicked ? "Bannerpflege ausblenden" : "Banner bearbeiten";
+      byId("banner-toggle").hidden = bannerPicked;
+      // Braucht die Auswahl Felder aus „Bearbeiten“, wechselt das Seitenmenü von der Bibliothek dorthin
+      if (kind && kind !== "furniture" && byId("pane-edit").hidden) document.querySelector<HTMLButtonElement>('.paneltabs [data-pane="edit"]')?.click();
       const needed = kind === "banner" ? "sec-banner" : "";
       for (const fold of document.querySelectorAll<HTMLElement>(".sec.fold")) {
-        fold.classList.toggle("collapsed", !!kind && this.tool === "select" && fold.id !== needed && !this.unfolded.has(fold.id));
+        const auto = !!kind && this.tool === "select" && fold.id !== needed;
+        fold.classList.toggle("collapsed", fold.id !== needed && !this.unfolded.has(fold.id) && (auto || this.closed.has(fold.id)));
       }
       const section = document.getElementById("selsection");
       if (section) {
@@ -1678,7 +1745,28 @@ export class Editor {
 
   private key(event: KeyboardEvent) {
     if (!this.plan || this.container.offsetParent === null) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      document.getElementById("save")?.click();
+      return;
+    }
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    const tool = plain ? ({ a: "select", m: "wall-add", e: "wall-remove", g: "room-split" } as Record<string, Tool>)[event.key.toLowerCase()] : undefined;
+    if (tool) {
+      this.setTool(tool);
+      return;
+    }
+    if (plain && event.key.toLowerCase() === "t") {
+      event.preventDefault();
+      this.addText();
+      return;
+    }
+    if (plain && event.key.toLowerCase() === "b") {
+      document.getElementById("library-toggle")?.click();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       event.preventDefault();
       this.undo();
@@ -1720,6 +1808,26 @@ export class Editor {
     this.selected = { kind: "furniture", index: this.plan.furniture.length - 1 };
     this.multi = [];
     this.setTool("select");
+  }
+
+  /** Fügt einen freien Text ein, an der Stelle oder mitten im sichtbaren Ausschnitt, und springt ins Textfeld */
+  private addText(at?: Point) {
+    if (!this.plan) return;
+    this.setTool("select");
+    const view = { x: this.base.x + this.zoom.x, y: this.base.y + this.zoom.y, w: this.base.w / this.zoom.k, h: this.base.h / this.zoom.k };
+    this.remember();
+    this.plan.texts = [
+      ...(this.plan.texts ?? []),
+      { text: "Text", x: Math.round(at?.x ?? view.x + view.w / 2), y: Math.round(at?.y ?? view.y + view.h / 2), size: Math.round(this.unit() * 1.75), color: "#3a3a3a" },
+    ];
+    this.multi = [];
+    this.selected = { kind: "text", index: this.plan.texts.length - 1 };
+    this.render();
+    const input = document.getElementById("t-text") as HTMLInputElement;
+    setTimeout(() => {
+      input.focus();
+      input.select();
+    }, 50);
   }
 
   /** Setzt die Aktionsleiste unter die Auswahl. Beim Ziehen ist sie ausgeblendet. */

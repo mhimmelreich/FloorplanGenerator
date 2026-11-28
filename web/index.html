@@ -54,7 +54,7 @@
         <button type="button" data-view="3d">3D</button>
         <span id="tabtools" class="tabtools" hidden>
           <button id="e-undo" class="secondary" type="button" title="Letzte Änderung zurücknehmen (Strg+Z)">Rückgängig</button>
-          <button id="save" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
+          <button id="save" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung (Strg+S)">Stand speichern</button>
           <span class="dl">
             <button id="dl" type="button" title="Plan als Bild herunterladen">Herunterladen</button>
             <span id="dl-menu" class="dl-menu" hidden>
@@ -106,6 +106,15 @@
 
       <section id="result" class="card" hidden>
         <div class="panel">
+        <div class="paneltabs">
+          <button type="button" data-pane="edit" class="active">Bearbeiten</button>
+          <button type="button" data-pane="library">Bibliothek</button>
+        </div>
+        <div id="library" class="library" hidden>
+          <div class="library-head"><input id="library-search" type="search" placeholder="Möbel suchen …" /> <span class="info" tabindex="0" data-tip="Möbel mit der Maus in den Plan ziehen und an der gewünschten Stelle loslassen. Ein Klick legt das Möbel mitten in den passenden Raum.">i</span></div>
+          <div class="library-list"></div>
+        </div>
+        <div id="pane-edit">
         <section id="sec-wall" class="sec" hidden>
           <h3>Mauer</h3>
           <div id="walloptions" class="toolbar sub" hidden>
@@ -226,7 +235,7 @@
         </section>
 
         <section id="sec-view" class="sec fold">
-          <h3>Ansicht</h3>
+          <h3>Blatt</h3>
           <label class="field stack">Titel <input id="p-title" type="text" class="wide" /></label>
           <label class="field stack">Hinweis <input id="p-note" type="text" class="wide" /></label>
           <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen <span class="info" tabindex="0" data-tip="Maßketten oben und links und die Fläche unter jedem Raumnamen. Erscheint auch in SVG und PNG.">i</span></label>
@@ -239,13 +248,6 @@
               <option value="scandi">Skandinavisch</option>
             </select>
           </label>
-          <label class="field stack">Adresse <span class="info" tabindex="0" data-tip="Adresse des Objekts. „Auf Karte ausrichten“ legt den Plan dort auf eine Karte von OpenStreetMap, die Adresse lässt sich auch dort eingeben. Plan verschieben und drehen, bis er auf dem Gebäude liegt, dann wird die Nordrichtung übernommen. Die Adresse wird dafür an die Adresssuche von OpenStreetMap geschickt, die Kartenbilder lädt dein Browser direkt von dort.">i</span> <input id="p-address" type="text" class="wide" placeholder="Straße Hausnummer, Ort" /></label>
-          <button id="map-open" class="secondary full" type="button">Auf Karte ausrichten</button>
-          <div class="northrow">
-            <label class="field">Norden <input id="p-north" type="number" min="0" max="359" step="5" placeholder="–" class="narrow" /> °</label>
-            <span class="info" tabindex="0" data-tip="Richtung, in der Norden auf dem Plan liegt: 0 = oben, 90 = rechts, 180 = unten, 270 = links. Wird für den Sonnenlauf in der 3D-Ansicht gebraucht.">i</span>
-            <label class="check"><input id="p-northshow" type="checkbox" /> Pfeil zeigen</label>
-          </div>
           <div id="tracecontrols" class="toolbar" hidden>
             <label class="slider">Pauspapier <span class="info" tabindex="0" data-tip="Der Regler blendet den Originalplan über dem Ergebnis ein. Sitzt er nicht genau, mit „Aufbügeln“ markante Ecken auf dieselbe Ecke im Ergebnis ziehen und dann fixieren.">i</span>
               <input id="trace-opacity" type="range" min="0" max="100" value="0" />
@@ -256,10 +258,23 @@
           </div>
         </section>
 
+        <section id="sec-site" class="sec fold">
+          <h3>Lage</h3>
+          <label class="field stack">Adresse <span class="info" tabindex="0" data-tip="Adresse des Objekts. „Auf Karte ausrichten“ legt den Plan dort auf eine Karte von OpenStreetMap, die Adresse lässt sich auch dort eingeben. Plan verschieben und drehen, bis er auf dem Gebäude liegt, dann wird die Nordrichtung übernommen. Die Adresse wird dafür an die Adresssuche von OpenStreetMap geschickt, die Kartenbilder lädt dein Browser direkt von dort.">i</span> <input id="p-address" type="text" class="wide" placeholder="Straße Hausnummer, Ort" /></label>
+          <button id="map-open" class="secondary full" type="button">Auf Karte ausrichten</button>
+          <div class="northrow">
+            <label class="field">Norden <input id="p-north" type="number" min="0" max="359" step="5" placeholder="–" class="narrow" /> °</label>
+            <span class="info" tabindex="0" data-tip="Richtung, in der Norden auf dem Plan liegt: 0 = oben, 90 = rechts, 180 = unten, 270 = links. Wird für den Sonnenlauf in der 3D-Ansicht gebraucht.">i</span>
+            <label class="check"><input id="p-northshow" type="checkbox" /> Pfeil zeigen</label>
+          </div>
+        </section>
+
         <section id="sec-banner" class="sec fold">
           <h3>Banner <span class="info" tabindex="0" data-tip="Banner mit Maklerlogo auf dem Blatt. Vorlage wählen oder ein SVG-Logo ablegen, um einen neuen Banner anzulegen. Schriftdateien (TTF, OTF, WOFF) wandern in die Schriftbibliothek. Der Banner rastet beim Ziehen am Seitenrand ein, mit Strg lässt er sich frei setzen. Texte lassen sich einzeln ziehen. „Speichern“ legt den Banner als Vorlage ab.">i</span></h3>
           <div id="bannerpanel">
             <select id="banner-select" class="full"><option value="">Kein Banner</option></select>
+            <button id="banner-toggle" class="secondary full" type="button">Banner bearbeiten</button>
+            <div id="banner-more" hidden>
             <div id="banner-drop" class="minidrop">SVG oder Schriften ablegen</div>
             <div id="banner-edit" hidden>
               <label class="field">Name <input id="banner-name" type="text" class="wide" /></label>
@@ -275,6 +290,7 @@
               </div>
             </div>
             <div id="banner-status" class="minihint"></div>
+            </div>
           </div>
         </section>
 
@@ -287,14 +303,15 @@
         </section>
         <p id="edithint" hidden></p>
         </div>
+        </div>
         <div class="toolstrip">
-          <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
-          <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
-          <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
-          <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen</button>
+          <button class="secondary rtool" type="button" data-tool="select">Auswählen (A)</button>
+          <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen (M)</button>
+          <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen (E)</button>
+          <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen (G)</button>
           <span class="sep"></span>
-          <button id="library-toggle" class="secondary" type="button">Möbelbibliothek</button>
-          <button id="add-text" class="secondary" type="button">Text hinzufügen</button>
+          <button id="library-toggle" class="secondary" type="button">Möbelbibliothek (B)</button>
+          <button id="add-text" class="secondary" type="button">Text hinzufügen (T)</button>
           <button id="clear-swings" class="secondary" type="button">Türbereiche freiräumen: rückt Möbel aus den Schwenkbereichen der Türen</button>
           <span class="sep"></span>
           <span class="info" tabindex="0" id="tool-info" data-tip="">i</span>
@@ -311,11 +328,6 @@
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
           <div id="tracepins"></div>
-          <aside id="library" class="library" hidden>
-            <div class="library-head"><strong>Möbelbibliothek</strong> <span class="info" tabindex="0" data-tip="Möbel mit der Maus in den Plan ziehen und an der gewünschten Stelle loslassen. Ein Klick legt das Möbel mitten in den passenden Raum.">i</span>
-              <button class="library-close link" type="button" title="Schließen">×</button></div>
-            <div class="library-list"></div>
-          </aside>
           <div id="toast" class="toast" hidden></div>
           <div id="walltip" class="walltip" hidden></div>
           <button id="zoom-reset" class="zoomreset" type="button" hidden></button>
@@ -337,6 +349,7 @@
     <footer class="statusleiste"><span></span><span id="status-copy"></span><span id="status-version" class="version"></span></footer>
     <script type="module" src="./main.ts"></script>
   <div id="tip" class="tip" hidden></div>
+  <div id="ctxmenu" class="ctxmenu" hidden></div>
 <dialog id="mapdialog" class="mapdialog">
   <div class="mapdialog-head"><strong>Plan auf der Karte ausrichten</strong> <span class="info" tabindex="0" data-tip="Den Plan mit der Maus auf das Gebäude ziehen und mit dem Regler drehen, bis die Umrisse passen. Der rote Pfeil zeigt die Oberkante des Plans. „Übernehmen“ trägt die Nordrichtung ein.">i</span>
     <input id="map-address" type="text" class="mapaddress" placeholder="Straße Hausnummer, PLZ Ort" />
