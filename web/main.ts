@@ -673,8 +673,6 @@ const editor = new Editor(graphic, {
   groupBreak: $<HTMLButtonElement>("group-break"),
   dimensions: $<HTMLInputElement>("dimensions"),
   flueOptions: $("flueoptions"),
-  flues: $<HTMLInputElement>("flues"),
-  flueSize: $<HTMLInputElement>("flue-size"),
   stairDown: $<HTMLInputElement>("stair-down"),
   stairEntry: $<HTMLInputElement>("stair-entry"),
   stairEntryField: $("stair-entry-field"),

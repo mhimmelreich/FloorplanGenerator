@@ -31,6 +31,68 @@ const SOFT = `stroke="#cfccc6" stroke-width="0.8"`;
 
 type Draw = (w: number, h: number, f?: Furniture) => string;
 
+/** Lage der Schächte eines Baukörpers entlang ihrer Reihe: Anfang und Ende je Schacht, von der Mitte aus gemessen. */
+export function shaftSpans(f: Pick<Furniture, "w" | "h" | "cells" | "row">): { along: boolean; spans: [number, number][] } {
+  const cells = f.cells ?? [];
+  const along = (f.row ?? (f.w >= f.h ? "w" : "h")) === "w";
+  const length = along ? f.w : f.h;
+  const share = cells.map((c) => (c.w && c.w > 0 ? c.w : 0));
+  const known = share.filter((v) => v > 0);
+  const fallback = known.length ? known.reduce((a, b) => a + b, 0) / known.length : 1;
+  const parts = share.map((v) => v || fallback);
+  const sum = parts.reduce((a, b) => a + b, 0) || 1;
+  let at = -length / 2;
+  const spans = parts.map((v) => {
+    const from = at;
+    at += (v / sum) * length;
+    return [from, at] as [number, number];
+  });
+  return { along, spans };
+}
+
+/**
+ * Baukörper mit Schächten in der Draufsicht. Zeichen wie in Bauplänen üblich: Schornstein mit halb
+ * geschwärzter Öffnung, Abluft mit einer Diagonale, Zuluft mit Kreuz, Installationsschacht als freie Öffnung.
+ */
+function shaftCells(w: number, h: number, f: Furniture): string {
+  const cells = f.cells!;
+  const { along, spans } = shaftSpans({ ...f, w, h });
+  const depth = along ? h : w;
+  const single = cells.length === 1;
+  const ink = "#3a3a3a";
+  let s = f.round && single ? `<ellipse cx="0" cy="0" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${WALL_COLOR}"/>` : rect(-w / 2, -h / 2, w, h, WALL_COLOR);
+  cells.forEach((cell, i) => {
+    if (cell.kind === "solid") return;
+    const [from, to] = spans[i];
+    const t = Math.min(5, Math.max(2.5, Math.min(to - from, depth) * 0.16));
+    // Wand zum Nachbarschacht nur halb, damit sie zusammen so dick ist wie außen
+    const a0 = from + (i === 0 ? t : t / 2);
+    const a1 = to - (i === cells.length - 1 ? t : t / 2);
+    const x0 = along ? a0 : -depth / 2 + t;
+    const x1 = along ? a1 : depth / 2 - t;
+    const y0 = along ? -depth / 2 + t : a0;
+    const y1 = along ? depth / 2 - t : a1;
+    if (x1 - x0 < 1 || y1 - y0 < 1) return;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const line = `stroke="${ink}" stroke-width="1"`;
+    if (cell.round || (f.round && single)) {
+      const r = Math.min(x1 - x0, y1 - y0) / 2;
+      const k = r * Math.SQRT1_2;
+      s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#ffffff" ${line}/>`;
+      if (cell.kind === "flue") s += `<path d="M${n(cx - k)} ${n(cy - k)}A${n(r)} ${n(r)} 0 0 0 ${n(cx + k)} ${n(cy + k)}Z" fill="${ink}"/>`;
+      if (cell.kind === "exhaust" || cell.kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy + k)}L${n(cx + k)} ${n(cy - k)}" ${line} fill="none"/>`;
+      if (cell.kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy - k)}L${n(cx + k)} ${n(cy + k)}" ${line} fill="none"/>`;
+    } else {
+      s += rect(x0, y0, x1 - x0, y1 - y0, "#ffffff", ` ${line}`);
+      if (cell.kind === "flue") s += `<path d="M${n(x0)} ${n(y0)}L${n(x0)} ${n(y1)}L${n(x1)} ${n(y1)}Z" fill="${ink}"/>`;
+      if (cell.kind === "exhaust" || cell.kind === "supply") s += `<path d="M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}" ${line} fill="none"/>`;
+      if (cell.kind === "supply") s += `<path d="M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}" ${line} fill="none"/>`;
+    }
+  });
+  return s;
+}
+
 const STEP = `stroke="#8d8a86" stroke-width="1.6" fill="none"`;
 const STEP_CUT = `stroke="#8d8a86" stroke-width="1.6" fill="none" stroke-dasharray="9 6"`;
 const RAIL = `stroke="#6b6462" stroke-width="3.2" fill="none" stroke-linecap="square"`;
@@ -376,6 +438,7 @@ const DRAW: Record<Furniture["type"], Draw> = {
   stairs_winder_right: stairs(true),
   stairs_winder_left: stairs(true, true),
   shaft: (w, h, f) => {
+    if (f?.cells?.length) return shaftCells(w, h, f);
     // Baukörper: Rechteck oder Kreis in Wandfarbe, wahlweise mit runden oder eckigen Aussparungen in einer Reihe
     const count = Math.max(1, Math.round(f?.flues ?? 0));
     const hole = f?.hole ?? ((f?.flues ?? 0) >= 1 ? "round" : "rect");

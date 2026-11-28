@@ -1,6 +1,6 @@
 import type { FloorKind, FloorPlan, FurnitureLook, FurnitureType, Point } from "../shared/schema.ts";
 import { DIM_NOTE } from "../shared/schema.ts";
-import { STYLED } from "../shared/furniture.ts";
+import { STYLED, shaftSpans } from "../shared/furniture.ts";
 import { apply, fit, invert, mul, type Mat } from "./warp.ts";
 import {
   distToSegment,
@@ -94,9 +94,34 @@ function roomTypeOf(name: string): FloorPlan["rooms"][number]["type"] | undefine
 }
 
 /** Editor für das fertige Ergebnis: arbeitet direkt auf dem Grundriss-Modell und zeichnet es neu. */
-/** Aussparung eines Baukörpers. Ältere Pläne ohne Angabe: mit Zügen rund, sonst eckig. */
-function bodyHole(f: { hole?: "none" | "round" | "rect"; flues?: number }): "none" | "round" | "rect" {
-  return f.hole ?? ((f.flues ?? 0) >= 1 ? "round" : "rect");
+const CELL_KINDS: [NonNullable<Furniture["cells"]>[number]["kind"], string][] = [
+  ["flue", "Schornstein"],
+  ["exhaust", "Abluft"],
+  ["supply", "Zuluft"],
+  ["install", "Installationsschacht"],
+  ["solid", "Massiv"],
+];
+
+/**
+ * Schächte eines Baukörpers. Ältere Baukörper ohne Schächte werden beim ersten Bearbeiten umgestellt:
+ * Züge werden zu runden Schornsteinen, die eckige Aussparung zum Installationsschacht.
+ */
+function shaftCells(f: Furniture): NonNullable<Furniture["cells"]> {
+  if (!f.cells?.length) {
+    const hole = f.hole ?? ((f.flues ?? 0) >= 1 ? "round" : "rect");
+    const count = Math.max(1, Math.round(f.flues ?? 0));
+    f.cells =
+      hole === "none"
+        ? [{ kind: "solid" }]
+        : hole === "round"
+          ? Array.from({ length: count }, () => ({ kind: "flue" as const, round: true }))
+          : Array.from({ length: count }, () => ({ kind: "install" as const }));
+    delete f.hole;
+    delete f.flues;
+    delete f.flueSize;
+  }
+  f.row ??= f.w >= f.h ? "w" : "h";
+  return f.cells;
 }
 
 export class Editor {
@@ -193,8 +218,6 @@ export class Editor {
       groupBreak: HTMLButtonElement;
       dimensions: HTMLInputElement;
       flueOptions: HTMLElement;
-      flues: HTMLInputElement;
-      flueSize: HTMLInputElement;
       stairDown: HTMLInputElement;
       stairEntry: HTMLInputElement;
       stairEntryField: HTMLElement;
@@ -465,6 +488,22 @@ export class Editor {
           input.select();
         }, 50);
       };
+      const body = this.body();
+      if (body) {
+        const cells = shaftCells({ ...body });
+        const i = this.cellAt({ ...body, cells }, p);
+        items.push(["Schacht teilen", "", () => this.splitCell(body, i)]);
+        for (const [value, name] of CELL_KINDS) {
+          if (value !== cells[i].kind) {
+            items.push([`Art: ${name}`, "", () => {
+              this.remember();
+              shaftCells(body)[i].kind = value;
+              this.render();
+            }]);
+          }
+        }
+        if (cells.length > 1) items.push(["Schacht entfernen", "", () => this.removeCell(body, i)]);
+      }
       if (kind === "furniture") items.push(["Um 90° drehen", "R", () => this.rotate()], ["Duplizieren", "Strg+D", () => this.duplicate()], ["Löschen", "Entf", () => this.remove()]);
       else if (kind === "text") items.push(["Text ändern", "", focusText], ["Duplizieren", "Strg+D", () => this.duplicate()], ["Löschen", "Entf", () => this.remove()]);
       else if (kind === "door") items.push(["Anschlag wechseln", "", () => ui.hinge.click()], ["Aufschlag wechseln", "", () => ui.swing.click()], [el("e-leaf").textContent ?? "Türblatt", "", () => el("e-leaf").click()], [ui.entrance.textContent ?? "Haustür", "", () => ui.entrance.click()], ["Löschen", "Entf", () => this.remove()]);
@@ -516,45 +555,24 @@ export class Editor {
       input.focus();
       input.select();
     });
-    ui.flueSize.addEventListener("change", () => {
-      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
-      if (!f || f.type !== "shaft") return;
-      this.remember();
-      const value = Math.max(0, Math.min(100, Number(ui.flueSize.value) || 0));
-      if (value) {
-        f.hole ??= bodyHole(f);
-        f.flueSize = value;
-      } else delete f.flueSize;
-      this.render();
-    });
     el<HTMLSelectElement>("body-form").addEventListener("change", (event) => {
-      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
-      if (!f || f.type !== "shaft") return;
+      const f = this.body();
+      if (!f) return;
       this.remember();
-      f.hole ??= bodyHole(f);
+      shaftCells(f);
       if ((event.target as HTMLSelectElement).value === "round") f.round = true;
       else delete f.round;
       this.render();
     });
-    el<HTMLSelectElement>("body-hole").addEventListener("change", (event) => {
-      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
-      if (!f || f.type !== "shaft") return;
+    el("body-cell-add").addEventListener("click", () => {
+      const f = this.body();
+      if (!f) return;
       this.remember();
-      f.hole = (event.target as HTMLSelectElement).value as "none" | "round" | "rect";
-      this.render();
-    });
-    ui.flues.addEventListener("change", () => {
-      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
-      if (!f || f.type !== "shaft") return;
-      this.remember();
-      const count = Math.max(1, Math.min(12, Math.round(Number(ui.flues.value) || 1)));
-      // Die bisherige Art der Aussparung festhalten, bevor die Anzahl sie verändern würde
-      f.hole ??= bodyHole(f);
-      f.flues = count;
-      // Die lange Seite wächst mit, damit jede Aussparung Platz hat
-      const short = Math.min(f.w, f.h);
-      if (f.w >= f.h) f.w = Math.max(f.w, short * count);
-      else f.h = Math.max(f.h, short * count);
+      const widths = this.cellWidths(f);
+      const add = Math.round(widths[widths.length - 1]);
+      f.cells!.forEach((c, i) => (c.w = widths[i]));
+      f.cells!.push({ kind: "install", w: add });
+      this.setBodyLength(f, widths.reduce((x, y) => x + y, 0) + add);
       this.render();
     });
     ui.groupMake.addEventListener("click", () => {
@@ -866,14 +884,9 @@ export class Editor {
       this.ui.furnOptions.hidden = !f;
       this.ui.flueOptions.hidden = f?.type !== "shaft";
       if (f?.type === "shaft") {
-        const hole = bodyHole(f);
         (document.getElementById("body-form") as HTMLSelectElement).value = f.round ? "round" : "rect";
-        (document.getElementById("body-hole") as HTMLSelectElement).value = hole;
-        document.getElementById("flues-field")!.hidden = hole === "none";
-        document.getElementById("flue-size-field")!.hidden = hole === "none";
+        this.showCells(f);
       }
-      if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(Math.max(1, f.flues ?? 1));
-      if (f?.type === "shaft" && document.activeElement !== this.ui.flueSize) this.ui.flueSize.value = String(f.flueSize ?? 0);
       const sheetText = kind === "title" ? this.plan.title : kind === "note" ? (this.plan.note ?? "Plan, nicht maßstäblich") : kind === "dimnote" ? (this.plan.dimNote?.text ?? DIM_NOTE) : undefined;
       const textKind = kind === "label" || kind === "text" || sheetText !== undefined;
       const active = document.activeElement;
@@ -1094,6 +1107,111 @@ export class Editor {
       this.multiRot = 0;
     }
     return groupFrame(this.multi.map((i) => this.plan!.furniture[i]), this.multiRot);
+  }
+
+  /** Der ausgewählte Baukörper */
+  private body(): Furniture | undefined {
+    const f = this.selected?.kind === "furniture" && this.multi.length <= 1 ? this.plan?.furniture[this.selected.index] : undefined;
+    return f?.type === "shaft" ? f : undefined;
+  }
+
+  /** Breite jedes Schachts in cm entlang der Reihe */
+  private cellWidths(f: Furniture): number[] {
+    shaftCells(f);
+    return shaftSpans(f).spans.map(([from, to]) => Math.round((to - from) * 2) / 2);
+  }
+
+  /** Setzt die Länge des Baukörpers entlang der Schachtreihe */
+  private setBodyLength(f: Furniture, length: number) {
+    if ((f.row ?? "w") === "w") f.w = Math.max(5, length);
+    else f.h = Math.max(5, length);
+  }
+
+  /** Index des Schachts unter dem Punkt `p` */
+  private cellAt(f: Furniture, p: Point): number {
+    const rad = (-f.rotation * Math.PI) / 180;
+    const dx = p.x - f.x;
+    const dy = p.y - f.y;
+    const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+    const { along, spans } = shaftSpans(f);
+    const v = along ? lx : ly;
+    const i = spans.findIndex(([from, to]) => v >= from && v <= to);
+    return i < 0 ? (v < 0 ? 0 : spans.length - 1) : i;
+  }
+
+  /** Teilt einen Schacht in zwei gleich große Hälften */
+  private splitCell(f: Furniture, index: number) {
+    this.remember();
+    const widths = this.cellWidths(f);
+    f.cells!.forEach((c, i) => (c.w = widths[i]));
+    const cell = f.cells![index];
+    cell.w = widths[index] / 2;
+    f.cells!.splice(index + 1, 0, { ...cell });
+    this.render();
+  }
+
+  /** Entfernt einen Schacht, der Baukörper wird um seine Breite kürzer */
+  private removeCell(f: Furniture, index: number) {
+    if ((f.cells?.length ?? 0) < 2) return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    this.remember();
+    const widths = this.cellWidths(f);
+    f.cells!.forEach((c, i) => (c.w = widths[i]));
+    f.cells!.splice(index, 1);
+    widths.splice(index, 1);
+    this.setBodyLength(f, widths.reduce((x, y) => x + y, 0));
+    this.render();
+  }
+
+  private cellsShown = "";
+
+  /** Liste der Schächte im Bereich „Auswahl“: Art, Breite, runde Öffnung */
+  private showCells(f: Furniture) {
+    const box = document.getElementById("body-cells")!;
+    const cells = f.cells?.length ? f.cells : shaftCells({ ...f });
+    const widths = shaftSpans({ ...f, cells }).spans.map(([from, to]) => Math.round((to - from) * 2) / 2);
+    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round]), widths]);
+    if (key === this.cellsShown || box.contains(document.activeElement)) return;
+    this.cellsShown = key;
+    box.replaceChildren(
+      ...cells.map((cell, i) => {
+        const row = document.createElement("div");
+        row.className = "cell";
+        const kind = document.createElement("select");
+        kind.title = `Art von Schacht ${i + 1}`;
+        for (const [value, name] of CELL_KINDS) kind.append(new Option(name, value, false, value === cell.kind));
+        kind.addEventListener("change", () => {
+          this.remember();
+          shaftCells(f)[i].kind = kind.value as (typeof CELL_KINDS)[number][0];
+          this.render();
+        });
+        const width = Object.assign(document.createElement("input"), { type: "number", min: "5", max: "400", step: "1", value: String(widths[i]), title: "Breite in cm" });
+        width.addEventListener("change", () => {
+          this.remember();
+          const all = this.cellWidths(f);
+          all[i] = Math.max(5, Math.min(400, Number(width.value) || all[i]));
+          f.cells!.forEach((c, j) => (c.w = all[j]));
+          this.setBodyLength(f, all.reduce((x, y) => x + y, 0));
+          width.blur();
+          this.render();
+        });
+        const round = document.createElement("label");
+        const check = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!cell.round });
+        check.addEventListener("change", () => {
+          this.remember();
+          const c = shaftCells(f)[i];
+          if (check.checked) c.round = true;
+          else delete c.round;
+          this.render();
+        });
+        round.append(check, "rund");
+        const drop = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "×", title: "Schacht entfernen", disabled: cells.length < 2 });
+        drop.addEventListener("click", () => this.removeCell(f, i));
+        row.append(kind, width, round, drop);
+        return row;
+      }),
+    );
   }
 
   /** Baukörper, der gerade aufgezogen wird */
@@ -1667,7 +1785,7 @@ export class Editor {
       if (this.tool === "body-add") {
         // Baukörper aufziehen: Er entsteht sofort und wächst mit dem Zug
         this.remember();
-        this.plan!.furniture.push({ type: "shaft", x: p.x, y: p.y, w: 1, h: 1, rotation: 0, entry: 0, down: false, hole: "rect" });
+        this.plan!.furniture.push({ type: "shaft", x: p.x, y: p.y, w: 1, h: 1, rotation: 0, entry: 0, down: false, cells: [{ kind: "install" }] });
         this.bodyDraw = { start: p, index: this.plan!.furniture.length - 1 };
         return;
       }

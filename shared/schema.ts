@@ -166,6 +166,15 @@ export const Furniture = z.object({
   flueSize: z.number().optional(),
   /** Nur im Editor: Baukörper (Typ "shaft") mit rundem statt rechteckigem Grundriss */
   round: z.boolean().optional(),
+  /**
+   * Nur im Editor: Schächte eines Baukörpers in einer Reihe. `w` ist der Anteil an der Länge (in cm beim Anlegen),
+   * `round` eine runde Öffnung. Arten: Schornstein, Abluft, Zuluft, Installationsschacht, massiv.
+   */
+  cells: z
+    .array(z.object({ kind: z.enum(["flue", "exhaust", "supply", "install", "solid"]), w: z.number().optional(), round: z.boolean().optional() }))
+    .optional(),
+  /** Nur im Editor: Seite des Baukörpers, entlang der die Schächte liegen. Ohne Angabe die längere. */
+  row: z.enum(["w", "h"]).optional(),
   /** Nur im Editor: Aussparung im Baukörper. Ohne Angabe wie früher: mit Zügen rund, sonst eckig. */
   hole: z.enum(["none", "round", "rect"]).optional(),
 });
@@ -320,4 +329,4 @@ export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, titlePo
         ),
     }),
   ),
-  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true, height: true, round: true, hole: true })) });
+  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true, height: true, round: true, hole: true, cells: true, row: true })) });

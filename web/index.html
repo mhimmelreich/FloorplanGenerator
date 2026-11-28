@@ -202,9 +202,8 @@
           </div>
           <div id="flueoptions" class="toolbar sub" hidden>
             <label class="field">Form <select id="body-form"><option value="rect">Rechteck</option><option value="round">Kreis</option></select> <span class="info" tabindex="0" data-tip="Grundriss des Baukörpers. Er steht in 3D auf Raumhöhe, die Höhe lässt sich oben ändern. Breite und Tiefe bestimmen die Größe, beim Kreis auch ein Oval.">i</span></label>
-            <label class="field">Aussparung <select id="body-hole"><option value="none">Keine</option><option value="round">Rund</option><option value="rect">Eckig</option></select> <span class="info" tabindex="0" data-tip="Ohne Aussparung entsteht ein Pfeiler oder eine Säule, mit runder ein Schornstein mit Zügen, mit eckiger ein Schacht.">i</span></label>
-            <label class="field" id="flues-field">Anzahl <input id="flues" type="number" min="1" max="12" step="1" /> <span class="info" tabindex="0" data-tip="Anzahl der Aussparungen in einer Reihe, zum Beispiel die Züge eines Schornsteins.">i</span></label>
-            <label class="field" id="flue-size-field">Größe <input id="flue-size" type="number" min="0" max="100" step="1" /> cm <span class="info" tabindex="0" data-tip="Durchmesser oder Kantenlänge einer Aussparung. Mit 0 wird sie passend zur Größe des Baukörpers gewählt.">i</span></label>
+            <div id="body-cells" class="bodycells"></div>
+            <button id="body-cell-add" class="secondary" type="button">Schacht anfügen</button> <span class="info" tabindex="0" data-tip="Ein Baukörper kann mehrere Schächte nebeneinander enthalten. Je Schacht wählst du die Art und die Breite, der Baukörper wächst mit. Im Grundriss erscheint das passende Zeichen: Schornstein halb geschwärzt, Abluft mit einer Diagonale, Zuluft mit Kreuz, Installationsschacht frei. Ein Rechtsklick auf einen Schacht teilt ihn oder ändert seine Art.">i</span>
           </div>
           <div id="groupoptions" class="toolbar sub" hidden>
             <span id="group-count" class="seglabel" hidden></span>
