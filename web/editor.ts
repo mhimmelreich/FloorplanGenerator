@@ -1239,10 +1239,12 @@ export class Editor {
         const shape = document.createElement("select");
         shape.className = "shape";
         shape.title = "Form der Öffnung";
-        shape.append(new Option("eckig", "rect", false, !cell.round), new Option("rund", "round", false, !!cell.round));
+        shape.append(new Option("rechteckig", "rect", false, !cell.round), new Option("rund", "round", false, !!cell.round));
         const dia = size(cell.d, "Durchmesser der runden Öffnung in cm");
         const ow = size(cell.ow, "Lichte Breite der Öffnung in cm");
         const oh = size(cell.oh, "Lichte Tiefe der Öffnung in cm");
+        ow.placeholder = "Breite";
+        oh.placeholder = "Tiefe";
         const read = (input: HTMLInputElement) => Math.max(0, Math.min(200, Number(input.value) || 0));
         const store = () => {
           this.remember();
