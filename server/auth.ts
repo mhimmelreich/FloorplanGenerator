@@ -301,7 +301,7 @@ export function setupAuth(app: Express): Auth {
   app.use((req, res, next) => {
     const user = sessionUser(req);
     res.locals.user = user;
-    if (req.path === "/api/status" || user) next();
+    if (req.path === "/api/status" || req.path === "/logo.svg" || user) next();
     else if (req.path.startsWith("/api/")) res.status(401).json({ error: "Die Anmeldung ist abgelaufen. Bitte die Seite neu laden." });
     else if (req.method === "GET" && (req.path === "/" || req.path.endsWith(".html"))) res.redirect("/login");
     else res.status(401).send("Anmeldung erforderlich");

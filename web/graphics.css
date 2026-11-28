@@ -1,0 +1,75 @@
+/* Grafiken und Icons: Logo, Illustrationen und ein einheitlicher Icon-Satz.
+   Die Icons liegen als Masken unter /icons und übernehmen die Textfarbe des Buttons.
+   Zugeordnet wird nur über vorhandene IDs und data-Attribute, das Markup bleibt unberührt. */
+
+/* Kopf der Startseite: Logo vor der Überschrift, Illustration rechts */
+header { position: relative; min-height: 132px; padding: 22px 250px 0 0; }
+header h1 { display: flex; align-items: center; gap: 12px; }
+header h1::before { content: ""; flex: none; width: 40px; height: 40px; background: url("/logo.svg") center / contain no-repeat; }
+header p { padding-left: 52px; }
+header::after { content: ""; position: absolute; right: 8px; bottom: -4px; width: 230px; height: 150px; background: url("/hero.svg") right bottom / contain no-repeat; pointer-events: none; }
+@media (max-width: 640px) {
+  header { min-height: 0; padding: 0; }
+  header::after { display: none; }
+}
+
+/* Ablagefläche: vom technischen Plan zum Exposéplan */
+.drop::before { content: ""; width: min(300px, 80%); aspect-ratio: 1780 / 940; margin-bottom: 10px; background: url("/spot.svg") center / contain no-repeat; }
+.drop { padding-top: 36px; padding-bottom: 40px; }
+
+/* Icon vor dem Text eines Buttons */
+[data-tool="select"], #e-undo, [data-tool="wall-add"], [data-tool="wall-remove"], #add-text,
+#e-rotate, #e-hinge, #e-swing, #e-entrance, #e-remove, [data-tool="trace"], #save, #svg, #png,
+#mode-line, #mode-lasso, #mode-note, #tabs button, #sun-play, #account-toggle, #logout, #passkey-add,
+#banner-save, #banner-delete, #reset, #example,
+#group-make, #group-break, #admin-open, #admin-close, #admin [data-admin], #trace-fix {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+[data-tool="select"]::before, #e-undo::before, [data-tool="wall-add"]::before, [data-tool="wall-remove"]::before, #add-text::before,
+#e-rotate::before, #e-hinge::before, #e-swing::before, #e-entrance::before, #e-remove::before, [data-tool="trace"]::before, #save::before, #svg::before, #png::before,
+#mode-line::before, #mode-lasso::before, #mode-note::before, #tabs button::before, #sun-play::before, #account-toggle::before, #logout::before, #passkey-add::before,
+#banner-save::before, #banner-delete::before, #reset::before, #example::before,
+#group-make::before, #group-break::before, #admin-open::before, #admin-close::before, #admin [data-admin]::before, #trace-fix::before {
+  content: ""; flex: none; width: 17px; height: 17px; background: currentColor;
+  -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat;
+}
+[data-tool="select"] { --ic: url("/icons/select.svg"); }
+#e-undo { --ic: url("/icons/undo.svg"); }
+[data-tool="wall-add"] { --ic: url("/icons/wall-add.svg"); }
+[data-tool="wall-remove"] { --ic: url("/icons/wall-remove.svg"); }
+#add-text { --ic: url("/icons/text.svg"); }
+#e-rotate { --ic: url("/icons/rotate.svg"); }
+#e-hinge { --ic: url("/icons/swap.svg"); }
+#e-swing { --ic: url("/icons/door.svg"); }
+#e-entrance { --ic: url("/icons/home.svg"); }
+#e-remove, #banner-delete { --ic: url("/icons/trash.svg"); }
+[data-tool="trace"] { --ic: url("/icons/layers.svg"); }
+#save, #banner-save { --ic: url("/icons/save.svg"); }
+#svg, #png { --ic: url("/icons/download.svg"); }
+#mode-line { --ic: url("/icons/ruler.svg"); }
+#mode-lasso { --ic: url("/icons/lasso.svg"); }
+#mode-note { --ic: url("/icons/comment.svg"); }
+#tabs [data-view="source"] { --ic: url("/icons/plan.svg"); }
+#tabs [data-view="result"] { --ic: url("/icons/image.svg"); }
+#tabs [data-view="3d"] { --ic: url("/icons/cube.svg"); }
+#sun-play { --ic: url("/icons/play.svg"); }
+#account-toggle { --ic: url("/icons/user.svg"); }
+#logout { --ic: url("/icons/lock.svg"); }
+#passkey-add { --ic: url("/icons/key.svg"); }
+#reset { --ic: url("/icons/upload.svg"); }
+#example { --ic: url("/icons/search.svg"); }
+#group-make { --ic: url("/icons/group.svg"); }
+#group-break { --ic: url("/icons/move.svg"); }
+#trace-fix { --ic: url("/icons/check.svg"); }
+#admin-open { --ic: url("/icons/gear.svg"); }
+#admin-close { --ic: url("/icons/close.svg"); }
+#admin [data-admin="usage"] { --ic: url("/icons/chart.svg"); }
+#admin [data-admin="users"] { --ic: url("/icons/user.svg"); }
+#admin [data-admin="teams"] { --ic: url("/icons/users.svg"); }
+#admin [data-admin="roles"] { --ic: url("/icons/key.svg"); }
+
+/* Seitenmenü: etwas enger, damit Icon und Text in eine Zeile passen */
+@media (min-width: 900px) {
+  body.wide #result { grid-template-columns: 316px minmax(0, 1fr); }
+  body.wide .panel .toolbar > button { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+}

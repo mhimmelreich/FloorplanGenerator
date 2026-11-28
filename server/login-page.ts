@@ -6,11 +6,13 @@ export const loginPage = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>Anmelden · FloorplanGenerator</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg" />
 <style>
   :root { --ink: #2b2b2b; --muted: #6f6c68; --line: #dcd8d1; --bg: #f4f2ee; --accent: #3d5a73; font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); padding: 16px; }
   form { width: 100%; max-width: 360px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 28px 24px 24px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06); }
+  .logo { display: block; margin: 0 0 14px; }
   h1 { margin: 0 0 4px; font-size: 22px; }
   p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
   label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
@@ -26,6 +28,7 @@ export const loginPage = `<!doctype html>
 </head>
 <body>
 <form id="form" autocomplete="on">
+  <img class="logo" src="/logo.svg" alt="" width="56" height="56" />
   <h1>FloorplanGenerator</h1>
   <p>Bitte anmelden.</p>
   <label for="name">Benutzername</label>
