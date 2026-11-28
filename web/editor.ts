@@ -1245,6 +1245,60 @@ export class Editor {
   }
 
   /** Fast waagerechte oder senkrechte Linien exakt ausrichten */
+  /**
+   * Lässt eine neue Mauer an vorhandenen Wänden einrasten: Das Ende schließt an eine Wand kurz davor an,
+   * und die Längskanten legen sich bündig an Wandkanten in der Nähe (sofern die Achse nicht schon übernommen ist).
+   */
+  private snapGuide(g: NonNullable<Editor["guide"]>, axisFixed: boolean) {
+    const probe = g.probe!;
+    const len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
+    if (len < 20) return;
+    const d = { x: (g.b.x - g.a.x) / len, y: (g.b.y - g.a.y) / len };
+    const n = { x: -d.y, y: d.x };
+    const half = (g.thickness ?? this.thickness()) / 2;
+    const at = (o: Point, along: number, side: number) => ({ x: o.x + d.x * along + n.x * side, y: o.y + d.y * along + n.y * side });
+    // Abstand bis zur nächsten Wand in Zugrichtung (0, wenn der Punkt schon in einer Wand liegt)
+    const reach = (o: Point, sign: number) => {
+      for (let t = 0; t <= 30; t += 0.5) if (probe.isWall(at(o, sign * t, 0))) return t;
+      return undefined;
+    };
+    if (!axisFixed) {
+      // Wandkanten quer zur Mauer suchen: knapp hinter beiden Enden und entlang der Mauer
+      let best: number | undefined;
+      const scan = (o: Point, along: number) => {
+        let prev = probe.isWall(at(o, along, -half - 12.5));
+        for (let side = -half - 12; side <= half + 12; side += 0.5) {
+          const now = probe.isWall(at(o, along, side));
+          if (now !== prev) {
+            const face = side - 0.25;
+            for (const edge of [-half, half]) {
+              const delta = face - edge;
+              if (Math.abs(delta) <= 10 && (best === undefined || Math.abs(delta) < Math.abs(best))) best = delta;
+            }
+          }
+          prev = now;
+        }
+      };
+      const ahead = reach(g.b, 1);
+      const behind = reach(g.a, -1);
+      if (ahead !== undefined) scan(g.b, ahead + 3);
+      if (behind !== undefined) scan(g.a, -behind - 3);
+      scan(g.a, len / 2);
+      if (best !== undefined && Math.abs(best) > 0.3) {
+        const shift = Math.round(best * 2) / 2;
+        g.a = at(g.a, 0, shift);
+        g.b = at(g.b, 0, shift);
+      }
+    }
+    // Lücke bis zur Wand schließen
+    const gap = reach(g.b, 1);
+    if (gap !== undefined && gap > 0) g.b = at(g.b, gap + 1, 0);
+    if (!axisFixed) {
+      const back = reach(g.a, -1);
+      if (back !== undefined && back > 0) g.a = at(g.a, -back - 1, 0);
+    }
+  }
+
   private snap(a: Point, b: Point): Point {
     const dx = Math.abs(b.x - a.x);
     const dy = Math.abs(b.y - a.y);
@@ -1408,6 +1462,14 @@ export class Editor {
         this.guide.own = this.thickness();
         this.guide.probe = wallProbe(this.plan!);
         this.guide.from = this.guide.probe.measure(p);
+        // Knapp neben einer Wand angesetzt (etwa vor ihrem Ende): die nächste Wandstelle im Umkreis zählt
+        for (let r = 3; r <= 9 && !this.guide.from; r += 3) {
+          for (let deg = 0; deg < 360 && !this.guide.from; deg += 15) {
+            const q = { x: p.x + Math.cos((deg * Math.PI) / 180) * r, y: p.y + Math.sin((deg * Math.PI) / 180) * r };
+            this.guide.from = this.guide.probe.measure(q);
+            if (this.guide.from) this.guide.start = q;
+          }
+        }
       }
     }
     this.render();
@@ -1499,8 +1561,9 @@ export class Editor {
         g.a = wall ? wall.center : g.start;
         g.thickness = wall ? Math.min(80, Math.max(4, wall.thickness)) : g.own;
         if (snapped) this.refAngle = g.from.angle;
-      }
+      } else if (g.start) g.a = g.start;
       this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.shiftKey);
+      if (g.probe && !event.shiftKey && this.guideMoved) this.snapGuide(g, g.a !== g.start);
       this.render();
     } else if (this.drag && this.selected) {
       const dx = p.x - this.drag.start.x;
