@@ -1047,6 +1047,16 @@ export class Editor {
   }
 
   private wallFree?: { key: string; free: Set<string> };
+  private others?: { wall: object; count: number; probe: ReturnType<typeof wallProbe> };
+
+  /** Wände des Plans ohne die Mauer `w`, während eines Zugs nur einmal berechnet */
+  private othersProbe(w: FloorPlan["walls"][number]) {
+    const plan = this.plan!;
+    if (this.others?.wall !== w || this.others.count !== plan.walls.length) {
+      this.others = { wall: w, count: plan.walls.length, probe: wallProbe({ ...plan, walls: plan.walls.filter((o) => o !== w) }) };
+    }
+    return this.others.probe;
+  }
 
   /**
    * Griffe der ausgewählten Mauer: an den Enden für die Länge, an den Längsseiten für die Dicke.
@@ -1075,11 +1085,13 @@ export class Editor {
       this.wallFree = { key, free };
     }
     const free = this.wallFree?.free ?? new Set<string>();
+    // Bei dünnen Mauern rücken die Seitengriffe nach außen, damit die Mauer selbst greifbar bleibt
+    const out = Math.max(0, (this.unit() / this.zoom.k) * 1.2 - half);
     const all = [
       { key: "a" as const, ...at(0, 0) },
       { key: "b" as const, ...at(len, 0) },
-      { key: "l" as const, ...at(len / 2, -half) },
-      { key: "r" as const, ...at(len / 2, half) },
+      { key: "l" as const, ...at(len / 2, -half - out) },
+      { key: "r" as const, ...at(len / 2, half + out) },
     ];
     return all.filter((h) => free.has(h.key));
   }
@@ -1291,7 +1303,20 @@ export class Editor {
    * und die Längskanten legen sich bündig an Wandkanten in der Nähe (sofern die Achse nicht schon übernommen ist).
    */
   private snapGuide(g: NonNullable<Editor["guide"]>, axisFixed: boolean) {
-    const probe = g.probe!;
+    this.snapWall(g, g.probe!, { lateral: !axisFixed, a: axisFixed ? "keep" : "extend", b: "extend" });
+  }
+
+  /**
+   * Rastet eine Mauer an anderen Wänden ein. `lateral` legt die Längskanten bündig an Wandkanten,
+   * die Enden schließen an eine Wand kurz davor an ("extend" verlängert, "move" verschiebt die ganze Mauer).
+   */
+  private snapWall(
+    g: { a: Point; b: Point; thickness?: number },
+    probe: ReturnType<typeof wallProbe>,
+    mode: { lateral: boolean; a: "keep" | "extend" | "move"; b: "keep" | "extend" | "move"; far?: number },
+  ) {
+    const axisFixed = !mode.lateral;
+    const far = mode.far ?? 30;
     const len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
     if (len < 20) return;
     const d = { x: (g.b.x - g.a.x) / len, y: (g.b.y - g.a.y) / len };
@@ -1300,7 +1325,7 @@ export class Editor {
     const at = (o: Point, along: number, side: number) => ({ x: o.x + d.x * along + n.x * side, y: o.y + d.y * along + n.y * side });
     // Abstand bis zur nächsten Wand in Zugrichtung (0, wenn der Punkt schon in einer Wand liegt)
     const reach = (o: Point, sign: number) => {
-      for (let t = 0; t <= 30; t += 0.5) if (probe.isWall(at(o, sign * t, 0))) return t;
+      for (let t = 0; t <= far; t += 0.5) if (probe.isWall(at(o, sign * t, 0))) return t;
       return undefined;
     };
     if (!axisFixed) {
@@ -1322,8 +1347,11 @@ export class Editor {
       };
       const ahead = reach(g.b, 1);
       const behind = reach(g.a, -1);
-      if (ahead !== undefined) scan(g.b, ahead + 3);
-      if (behind !== undefined) scan(g.a, -behind - 3);
+      // Auch tiefer hinter der Fläche suchen: Dort verlaufen die Kanten einer Wand, die in die Ecke mündet
+      for (const depth of [3, 20, 40, 60]) {
+        if (ahead !== undefined) scan(g.b, ahead + depth);
+        if (behind !== undefined) scan(g.a, -behind - depth);
+      }
       scan(g.a, len / 2);
       if (best !== undefined && Math.abs(best) > 0.3) {
         const shift = Math.round(best * 2) / 2;
@@ -1332,12 +1360,20 @@ export class Editor {
       }
     }
     // Lücke bis zur Wand schließen
-    const gap = reach(g.b, 1);
-    if (gap !== undefined && gap > 0) g.b = at(g.b, gap + 1, 0);
-    if (!axisFixed) {
-      const back = reach(g.a, -1);
-      if (back !== undefined && back > 0) g.a = at(g.a, -back - 1, 0);
+    const gap = mode.b === "keep" ? undefined : reach(g.b, 1);
+    const back = mode.a === "keep" ? undefined : reach(g.a, -1);
+    if (mode.a === "move" || mode.b === "move") {
+      // Beim Verschieben wandert die ganze Mauer an die nähere Fläche
+      const moves = [gap !== undefined && gap > 0 ? gap + 0.5 : 0, back !== undefined && back > 0 ? -back - 0.5 : 0].filter((t) => t);
+      const t = moves.sort((x, y) => Math.abs(x) - Math.abs(y))[0];
+      if (t) {
+        g.a = at(g.a, t, 0);
+        g.b = at(g.b, t, 0);
+      }
+      return;
     }
+    if (gap !== undefined && gap > 0) g.b = at(g.b, gap + 1, 0);
+    if (back !== undefined && back > 0) g.a = at(g.a, -back - 1, 0);
   }
 
   private snap(a: Point, b: Point): Point {
@@ -1731,6 +1767,7 @@ export class Editor {
           const sign = h.key === "a" ? -1 : 1;
           const t = Math.max(10, Math.round(((p.x - fixed.x) * d.x + (p.y - fixed.y) * d.y) * sign));
           w[h.key] = { x: fixed.x + d.x * t * sign, y: fixed.y + d.y * t * sign };
+          if (!event.shiftKey) this.snapWall(w, this.othersProbe(w), { lateral: false, a: h.key === "a" ? "extend" : "keep", b: h.key === "b" ? "extend" : "keep", far: 10 });
         } else {
           // Längsseite ziehen ändert die Dicke, die gegenüberliegende Kante bleibt stehen
           const sign = h.key === "l" ? -1 : 1;
@@ -1746,6 +1783,7 @@ export class Editor {
         const w = this.plan!.walls[this.selected.index];
         w.a = { x: this.drag.origin.x + dx, y: this.drag.origin.y + dy };
         w.b = { x: this.drag.wallEnd.x + dx, y: this.drag.wallEnd.y + dy };
+        if (!event.shiftKey) this.snapWall(w, this.othersProbe(w), { lateral: true, a: "move", b: "move", far: 10 });
       } else if (this.selected.kind === "label") {
         const label = this.labelRoom(this.selected.index).label;
         label.x = Math.round(this.drag.origin.x + dx);
@@ -1843,6 +1881,7 @@ export class Editor {
   }
 
   private up() {
+    this.others = undefined;
     this.pinDrag = undefined;
     this.pan = undefined;
     this.drag = undefined;
