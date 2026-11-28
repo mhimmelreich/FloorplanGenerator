@@ -115,7 +115,7 @@ export class Editor {
     door?: { length: number; grab: Point; probe: ReturnType<typeof wallProbe> };
     edges?: { a: Point; b: Point }[];
   };
-  private guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean; start?: Point; own?: number; from?: { thickness: number; angle: number; center: Point } };
+  private guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean; start?: Point; own?: number; from?: { thickness: number; angle: number; center: Point }; probe?: ReturnType<typeof wallProbe> };
   private tipFrame = 0;
   /** Gemeinsam ausgewählte Möbel (Indizes), per Strg+Klick oder über eine Gruppe */
   private multi: number[] = [];
@@ -1406,7 +1406,8 @@ export class Editor {
         // Beginnt die Mauer auf einer Wand, kann sie diese in gleicher Dicke und Flucht fortsetzen
         this.guide.start = p;
         this.guide.own = this.thickness();
-        this.guide.from = wallProbe(this.plan!).measure(p);
+        this.guide.probe = wallProbe(this.plan!);
+        this.guide.from = this.guide.probe.measure(p);
       }
     }
     this.render();
@@ -1488,13 +1489,16 @@ export class Editor {
       if (Math.hypot(p.x - this.guide.a.x, p.y - this.guide.a.y) > 15) this.guideMoved = true;
       const g = this.guide;
       if (g.from && g.start) {
-        // In Richtung der Wand gezogen: Dicke und Achse der Wand übernehmen. Quer dazu bleibt die eingestellte Dicke.
+        // Die Mauer rastet auf die nähere Ausrichtung ein: in Flucht der Wand oder quer dazu.
+        // Läuft dort eine Wand in dieser Richtung, übernimmt sie deren Dicke und Achse.
         const drawn = (Math.atan2(p.y - g.start.y, p.x - g.start.x) * 180) / Math.PI;
         const off = Math.abs(((drawn - g.from.angle + 90 + 3600) % 180) - 90);
-        const along = this.guideMoved && off <= 25 && !event.shiftKey;
-        g.a = along ? g.from.center : g.start;
-        g.thickness = along ? Math.min(80, Math.max(4, g.from.thickness)) : g.own;
-        if (along) this.refAngle = g.from.angle;
+        const snapped = this.guideMoved && !event.shiftKey;
+        const dir = off <= 45 ? g.from.angle : (g.from.angle + 90) % 180;
+        const wall = snapped ? (off <= 45 ? g.from : g.probe?.span(g.start, dir)) : undefined;
+        g.a = wall ? wall.center : g.start;
+        g.thickness = wall ? Math.min(80, Math.max(4, wall.thickness)) : g.own;
+        if (snapped) this.refAngle = g.from.angle;
       }
       this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.shiftKey);
       this.render();

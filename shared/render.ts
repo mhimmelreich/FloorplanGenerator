@@ -354,6 +354,19 @@ export function wallProbe(plan: FloorPlan, wallThickness = 30) {
      * Misst an der angeklickten Stelle Dicke und Richtung der Wand: Die Dicke ist die kürzeste
      * Strecke quer durch die Wand, die Wand verläuft senkrecht dazu.
      */
+    /** Dicke und Mitte einer Wand, die an der Stelle `p` in Richtung `angle` verläuft. */
+    span(p: Point, angle: number): { thickness: number; center: Point } | undefined {
+      if (!isWall(p)) return undefined;
+      const rad = ((angle + 90) * Math.PI) / 180;
+      const d = { x: Math.cos(rad), y: Math.sin(rad) };
+      let lo = 0;
+      let hi = 0;
+      while (lo > -150 && isWall({ x: p.x + d.x * (lo - 0.5), y: p.y + d.y * (lo - 0.5) })) lo -= 0.5;
+      while (hi < 150 && isWall({ x: p.x + d.x * (hi + 0.5), y: p.y + d.y * (hi + 0.5) })) hi += 0.5;
+      if (hi - lo >= 100) return undefined;
+      const mid = (lo + hi) / 2;
+      return { thickness: Math.round((hi - lo + 0.5) * 2) / 2, center: { x: p.x + d.x * mid, y: p.y + d.y * mid } };
+    },
     measure(p: Point): { thickness: number; angle: number; center: Point } | undefined {
       if (!isWall(p)) return undefined;
       const extent = (deg: number) => {
