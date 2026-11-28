@@ -98,7 +98,7 @@ const CELL_KINDS: [NonNullable<Furniture["cells"]>[number]["kind"], string][] = 
   ["flue", "Schornstein"],
   ["exhaust", "Abluft"],
   ["supply", "Zuluft"],
-  ["install", "Installationsschacht"],
+  ["install", "Installations-/Revisionsschacht"],
   ["solid", "Massiv"],
 ];
 
@@ -496,7 +496,7 @@ export class Editor {
         this.render();
         items.push(["Maße eingeben", "", () => {
           setTimeout(() => {
-            const input = document.querySelectorAll<HTMLInputElement>('#body-cells .cell input[type="number"]')[i] ?? el<HTMLInputElement>("f-w");
+            const input = document.querySelectorAll("#body-cells .cell:not(.head)")[i]?.querySelector<HTMLInputElement>('input[type="number"]') ?? el<HTMLInputElement>("f-w");
             input.focus();
             input.select();
           }, 80);
@@ -1197,14 +1197,10 @@ export class Editor {
     const box = document.getElementById("body-cells")!;
     const cells = f.cells?.length ? f.cells : shaftCells({ ...f });
     const widths = shaftSpans({ ...f, cells }).spans.map(([from, to]) => Math.round((to - from) * 2) / 2);
-    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round]), widths, this.activeCell]);
+    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round, c.d]), widths, this.activeCell]);
     if (key === this.cellsShown || box.contains(document.activeElement)) return;
     this.cellsShown = key;
-    const head = document.createElement("div");
-    head.className = "cell head";
-    head.append(Object.assign(document.createElement("span"), { textContent: "Art des Schachts" }), Object.assign(document.createElement("span"), { textContent: "Breite cm" }));
     box.replaceChildren(
-      head,
       ...cells.map((cell, i) => {
         const row = document.createElement("div");
         row.className = i === this.activeCell ? "cell active" : "cell";
@@ -1233,12 +1229,38 @@ export class Editor {
           const c = shaftCells(f)[i];
           if (check.checked) c.round = true;
           else delete c.round;
+          dia.disabled = !check.checked;
           this.render();
         });
         round.append(check, "rund");
+        // Durchmesser der runden Öffnung, leer = passend zur Größe des Schachts
+        const dia = Object.assign(document.createElement("input"), { type: "number", min: "0", max: "200", step: "1", value: cell.d ? String(cell.d) : "", placeholder: "auto", title: "Durchmesser der runden Öffnung in cm", disabled: !cell.round });
+        dia.addEventListener("change", () => {
+          this.remember();
+          const c = shaftCells(f)[i];
+          const value = Math.max(0, Math.min(200, Number(dia.value) || 0));
+          if (value) c.d = value;
+          else delete c.d;
+          // Passt der Durchmesser nicht in den Schacht, wächst der Schacht mit
+          const all = this.cellWidths(f);
+          if (value && all[i] < value + 4) {
+            all[i] = value + 4;
+            f.cells!.forEach((o, j) => (o.w = all[j]));
+            this.setBodyLength(f, all.reduce((x, y) => x + y, 0));
+          }
+          const deep = (f.row ?? "w") === "w" ? "h" : "w";
+          if (value && f[deep] < value + 4) f[deep] = value + 4;
+          dia.blur();
+          this.render();
+        });
         const drop = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "×", title: "Schacht entfernen", disabled: cells.length < 2 });
         drop.addEventListener("click", () => this.removeCell(f, i));
-        row.append(kind, width, round, drop);
+        const named = (text: string, input: HTMLInputElement, unit: string) => {
+          const label = document.createElement("label");
+          label.append(text, input, unit);
+          return label;
+        };
+        row.append(kind, drop, named("Breite", width, "cm"), round, named("Ø", dia, "cm"));
         return row;
       }),
     );

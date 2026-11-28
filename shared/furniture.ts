@@ -77,7 +77,9 @@ function shaftCells(w: number, h: number, f: Furniture): string {
     const cy = (y0 + y1) / 2;
     const line = `stroke="${ink}" stroke-width="1"`;
     if (cell.round || (f.round && single)) {
-      const r = Math.min(x1 - x0, y1 - y0) / 2;
+      // Durchmesser nach Angabe, höchstens so groß, dass ringsum noch 1 cm Wand bleibt
+      const most = Math.min(to - from, depth) / 2 - 1;
+      const r = cell.d && cell.d > 0 ? Math.max(1, Math.min(cell.d / 2, most)) : Math.min(x1 - x0, y1 - y0) / 2;
       const k = r * Math.SQRT1_2;
       s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#ffffff" ${line}/>`;
       if (cell.kind === "flue") s += `<path d="M${n(cx - k)} ${n(cy - k)}A${n(r)} ${n(r)} 0 0 0 ${n(cx + k)} ${n(cy + k)}Z" fill="${ink}"/>`;
