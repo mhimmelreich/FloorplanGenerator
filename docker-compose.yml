@@ -26,7 +26,7 @@ services:
       - "traefik.docker.network=proxy"
       - "traefik.http.services.floorplangenerator.loadbalancer.server.port=3000"
       # TLS terminiert Cloudflare (Tunnel -> Traefik über HTTP)
-      - "traefik.http.routers.floorplangenerator.rule=Host(`floorplangenerator.himmelreich-solutions.de`)"
+      - "traefik.http.routers.floorplangenerator.rule=Host(`planwandler.himmelreich-solutions.de`) || Host(`floorplangenerator.himmelreich-solutions.de`)"
       - "traefik.http.routers.floorplangenerator.entrypoints=web"
       - "traefik.http.routers.floorplangenerator.service=floorplangenerator"
     cap_drop: [ALL]
