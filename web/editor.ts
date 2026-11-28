@@ -914,7 +914,8 @@ export class Editor {
       if (f && isStair) {
         this.ui.stairDown.checked = !!f.down;
         (document.getElementById("stair-kind") as HTMLSelectElement).value = f.stair ?? "stringer";
-        (document.getElementById("stair-rail") as HTMLSelectElement).value = f.rail ?? "inner";
+        const rail = f.rail ?? "inner";
+        (document.getElementById("stair-rail") as HTMLSelectElement).value = rail === "inner" ? (f.type === "stairs_winder_left" ? "left" : "right") : rail;
         document.getElementById("stair-slab-field")!.hidden = f.stair !== "concrete";
         const slab = document.getElementById("stair-slab") as HTMLInputElement;
         if (document.activeElement !== slab) slab.value = String(f.slab ?? 18);

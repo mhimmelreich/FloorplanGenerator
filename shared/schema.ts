@@ -154,8 +154,8 @@ export const Furniture = z.object({
   stair: z.enum(["stringer", "harp", "concrete", "solid"]).optional(),
   /** Nur im Editor: Dicke der Laufplatte einer Betontreppe in cm */
   slab: z.number().optional(),
-  /** Nur im Editor: Geländer der Treppe. Ohne Angabe an der Pfostenseite. */
-  rail: z.enum(["inner", "both", "none"]).optional(),
+  /** Nur im Editor: Geländer der Treppe, links und rechts in Laufrichtung aufwärts. Ohne Angabe an der Pfostenseite. */
+  rail: z.enum(["inner", "left", "right", "both", "none"]).optional(),
   /** Nur im Editor: Stil dieses Möbels. Ohne Angabe gilt der Stil des Plans. */
   look: z.enum(FURNITURE_LOOKS).optional(),
   /** Nur im Editor: Höhe des Objekts in cm für die 3D-Ansicht. Ohne Angabe die übliche Höhe der Möbelart. */

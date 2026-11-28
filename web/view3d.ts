@@ -747,8 +747,10 @@ export class View3D {
             else beam([mx * x, y, z], [mx * x, y, zr], 0.8, STEEL);
           }
         };
-        const outer = rails === "both";
-        const inner = rails !== "none" || harp;
+        // Die Pfostenseite liegt in Laufrichtung rechts, bei gespiegelten Treppen links
+        const postSide = mx === 1 ? "right" : "left";
+        const outer = rails === "both" || ((rails === "left" || rails === "right") && rails !== postSide);
+        const inner = rails === "both" || rails === "inner" || rails === postSide || harp;
         let level = 0;
         if (winder) {
           const entry = Math.max(0, f.entry ?? 0);
