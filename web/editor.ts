@@ -1062,8 +1062,23 @@ export class Editor {
    * Griffe der ausgewählten Mauer: an den Enden für die Länge, an den Längsseiten für die Dicke.
    * Eine Seite, die an einer anderen Wand anliegt, bekommt keinen Griff.
    */
-  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" })[] {
+  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" | "own" | "opp"; deg?: number })[] {
     const plan = this.plan;
+    if (plan && this.selected?.kind === "edge") {
+      // Erkannte Wand: je ein Griff an beiden Seiten, etwas in den Raum gerückt, damit die Wand selbst greifbar bleibt
+      const g = this.grabEdge(this.selected.index);
+      const mid = { x: (g.a.x + g.b.x) / 2, y: (g.a.y + g.b.y) / 2 };
+      const out = (this.unit() / this.zoom.k) * 0.8;
+      // Ohne Nachbarraum liegt die Wand außen, also auf der Seite, auf der kein Raum ist
+      const room = plan.rooms[Math.floor(this.selected.index / 1000)].polygon;
+      const inward = inPolygon({ x: mid.x + g.nrm.x * 3, y: mid.y + g.nrm.y * 3 }, room) ? 1 : -1;
+      const side = g.opposite !== undefined ? -Math.sign(g.opposite) : inward;
+      const deg = (Math.atan2(g.b.y - g.a.y, g.b.x - g.a.x) * 180) / Math.PI;
+      const at = (o: number) => ({ x: mid.x + g.nrm.x * o, y: mid.y + g.nrm.y * o, deg });
+      const hs: (Point & { key: "own" | "opp"; deg?: number })[] = [{ key: "own", ...at(side * out) }];
+      if (g.opposite !== undefined) hs.push({ key: "opp", ...at(g.opposite - side * out) });
+      return hs;
+    }
     const w = this.selected?.kind === "wall" && this.multi.length <= 1 ? plan?.walls[this.selected.index] : undefined;
     if (!plan || !w) return [];
     const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
@@ -1085,13 +1100,14 @@ export class Editor {
       this.wallFree = { key, free };
     }
     const free = this.wallFree?.free ?? new Set<string>();
+    const deg = (Math.atan2(d.y, d.x) * 180) / Math.PI;
     // Bei dünnen Mauern rücken die Seitengriffe nach außen, damit die Mauer selbst greifbar bleibt
     const out = Math.max(0, (this.unit() / this.zoom.k) * 1.2 - half);
     const all = [
-      { key: "a" as const, ...at(0, 0) },
-      { key: "b" as const, ...at(len, 0) },
-      { key: "l" as const, ...at(len / 2, -half - out) },
-      { key: "r" as const, ...at(len / 2, half + out) },
+      { key: "a" as const, ...at(0, 0), deg },
+      { key: "b" as const, ...at(len, 0), deg },
+      { key: "l" as const, ...at(len / 2, -half - out), deg },
+      { key: "r" as const, ...at(len / 2, half + out), deg },
     ];
     return all.filter((h) => free.has(h.key));
   }
@@ -1294,14 +1310,12 @@ export class Editor {
       .map((o) => ({ o, a: { ...o.a }, b: { ...o.b } }));
     // Fluchten, auf die die Wand einrastet: gleiche Linie und eine Wandstärke daneben
     const own = [...points.keys()].map(off);
-    return { nrm, points, openings, lines, own };
+    // Gegenüberliegende Seite der Wand (im Nachbarraum), als Abstand quer zur Kante
+    const far = [...points.keys()].map(off).filter((o) => Math.abs(o) >= 1);
+    const opposite = far.length ? far.sort((x, y) => x - y)[Math.floor(far.length / 2)] : undefined;
+    return { nrm, points, openings, lines, own, a, b, off, opposite, clamp: undefined as { min: number; max: number } | undefined };
   }
 
-  /** Fast waagerechte oder senkrechte Linien exakt ausrichten */
-  /**
-   * Lässt eine neue Mauer an vorhandenen Wänden einrasten: Das Ende schließt an eine Wand kurz davor an,
-   * und die Längskanten legen sich bündig an Wandkanten in der Nähe (sofern die Achse nicht schon übernommen ist).
-   */
   /** Lage der Wandkanten quer zur Achse a-b (Abstand von der Achse), gesucht hinter beiden Enden und entlang der Mauer. */
   private wallFaces(probe: ReturnType<typeof wallProbe>, a: Point, b: Point, range: number): number[] {
     const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
@@ -1331,6 +1345,7 @@ export class Editor {
     return faces;
   }
 
+  /** Lässt eine neue Mauer beim Ziehen an vorhandenen Wänden einrasten. */
   private snapGuide(g: NonNullable<Editor["guide"]>, axisFixed: boolean) {
     this.snapWall(g, g.probe!, { lateral: !axisFixed, a: axisFixed ? "keep" : "extend", b: "extend" });
   }
@@ -1405,6 +1420,7 @@ export class Editor {
     if (back !== undefined && back > 0) g.a = at(g.a, -back - 1, 0);
   }
 
+  /** Fast waagerechte oder senkrechte Linien exakt ausrichten */
   private snap(a: Point, b: Point): Point {
     const dx = Math.abs(b.x - a.x);
     const dy = Math.abs(b.y - a.y);
@@ -1493,9 +1509,24 @@ export class Editor {
         return;
       }
       const grip = this.wallHandles().find((h) => Math.hypot(p.x - h.x, p.y - h.y) <= (this.unit() / this.zoom.k) * 0.9);
+      if (grip && (grip.key === "own" || grip.key === "opp")) {
+        // Nur eine Seite der erkannten Wand ziehen: Die Wand wird dicker oder dünner
+        const g = this.grabEdge(this.selected!.index);
+        const c = g.opposite;
+        const mine = grip.key === "own";
+        for (const q of [...g.points.keys()]) if (Math.abs(g.off(q)) < 1 !== mine) g.points.delete(q);
+        g.openings = [];
+        g.own = [mine ? 0 : c!];
+        if (c !== undefined) {
+          const room = 4 - Math.abs(c);
+          g.clamp = mine === c > 0 ? { min: -Infinity, max: -room } : { min: room, max: Infinity };
+        }
+        this.drag = { start: p, origin: { ...p }, moved: false, edge: g };
+        return;
+      }
       if (grip) {
         const w = this.plan!.walls[this.selected!.index];
-        this.drag = { start: p, origin: { ...w.a }, moved: false, wallHandle: { key: grip.key, a: { ...w.a }, b: { ...w.b }, thickness: w.thickness } };
+        this.drag = { start: p, origin: { ...w.a }, moved: false, wallHandle: { key: grip.key as "a" | "b" | "l" | "r", a: { ...w.a }, b: { ...w.b }, thickness: w.thickness } };
         return;
       }
       const open = this.opening();
@@ -1702,6 +1733,7 @@ export class Editor {
             }
           }
         }
+        if (g.clamp) delta = Math.max(g.clamp.min, Math.min(g.clamp.max, delta));
         for (const [q, from] of g.points) {
           q.x = from.x + g.nrm.x * delta;
           q.y = from.y + g.nrm.y * delta;
