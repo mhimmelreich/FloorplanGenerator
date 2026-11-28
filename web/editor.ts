@@ -1,5 +1,6 @@
-import type { FloorKind, FloorPlan, FurnitureType, Point } from "../shared/schema.ts";
+import type { FloorKind, FloorPlan, FurnitureLook, FurnitureType, Point } from "../shared/schema.ts";
 import { DIM_NOTE } from "../shared/schema.ts";
+import { STYLED } from "../shared/furniture.ts";
 import { apply, fit, invert, mul, type Mat } from "./warp.ts";
 import {
   distToSegment,
@@ -278,6 +279,24 @@ export class Editor {
     el<HTMLInputElement>("p-dimnote").addEventListener("input", (e) =>
       edit((plan) => (plan.dimNote = { ...plan.dimNote, text: (e.target as HTMLInputElement).value })),
     );
+    el<HTMLSelectElement>("p-look").addEventListener("change", (e) => {
+      const value = (e.target as HTMLSelectElement).value as FurnitureLook | "";
+      edit((plan) => {
+        if (value) plan.look = value;
+        else delete plan.look;
+      });
+    });
+    el<HTMLSelectElement>("f-look").addEventListener("change", (e) => {
+      const value = (e.target as HTMLSelectElement).value as FurnitureLook | "";
+      const targets = this.selected?.kind === "furniture" ? (this.multi.length > 1 ? this.multi : [this.selected.index]) : [];
+      if (!targets.length) return;
+      edit((plan) => {
+        for (const i of targets) {
+          if (value) plan.furniture[i].look = value;
+          else delete plan.furniture[i].look;
+        }
+      });
+    });
     el<HTMLInputElement>("p-address").addEventListener("change", (e) => {
       const address = (e.target as HTMLInputElement).value.trim();
       edit((plan) => {
@@ -700,6 +719,10 @@ export class Editor {
       if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
       if (freeText && active !== byId("t-color")) byId("t-color").value = /^#[0-9a-f]{6}$/i.test(freeText.color) ? freeText.color : "#3a3a3a";
       if (active !== byId("p-title")) byId("p-title").value = this.plan.title;
+      if (active !== byId("p-look")) byId("p-look").value = this.plan.look && this.plan.look !== "standard" ? this.plan.look : "";
+      const styledItem = kind === "furniture" ? this.plan.furniture[this.selected!.index] : undefined;
+      byId("f-look-field").hidden = !styledItem || !STYLED.has(styledItem.type);
+      if (styledItem && active !== byId("f-look")) byId("f-look").value = styledItem.look ?? "";
       if (active !== byId("p-address")) byId("p-address").value = this.plan.site?.address ?? "";
       if (active !== byId("p-north")) byId("p-north").value = this.plan.compass ? String(this.plan.compass.north) : "";
       (byId("p-northshow") as HTMLInputElement).checked = !!this.plan.compass?.show;

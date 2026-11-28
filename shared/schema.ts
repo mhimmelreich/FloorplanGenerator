@@ -60,6 +60,10 @@ export const FURNITURE_TYPES = [
   "hedge",
 ] as const;
 
+/** Stile, in denen sich Möbel zeichnen lassen */
+export const FURNITURE_LOOKS = ["standard", "wood", "dark", "scandi"] as const;
+export type FurnitureLook = (typeof FURNITURE_LOOKS)[number];
+
 /** Nur im Editor: Schriftstil eines Textes. Fehlt ein Wert, gilt der Standard (nicht fett, nicht unterstrichen, mit Kontur). */
 export const TextStyle = z.object({ bold: z.boolean().optional(), underline: z.boolean().optional(), outline: z.boolean().optional() });
 export type TextStyle = z.infer<typeof TextStyle>;
@@ -150,6 +154,8 @@ export const Furniture = z.object({
   slab: z.number().optional(),
   /** Nur im Editor: Geländer der Treppe. Ohne Angabe an der Pfostenseite. */
   rail: z.enum(["inner", "both", "none"]).optional(),
+  /** Nur im Editor: Stil dieses Möbels. Ohne Angabe gilt der Stil des Plans. */
+  look: z.enum(FURNITURE_LOOKS).optional(),
   /** Nur im Editor: Durchmesser eines Zuges in cm */
   flueSize: z.number().optional(),
 });
@@ -186,6 +192,8 @@ export const FloorPlan = z.object({
   texts: z
     .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), style: TextStyle.optional() }))
     .optional(),
+  /** Nur im Editor: Möbelstil für den ganzen Plan */
+  look: z.enum(FURNITURE_LOOKS).optional(),
   /** Nur im Editor: Adresse des Objekts und Lage des Plans auf der Karte (rotation = Drehung im Uhrzeigersinn in Grad) */
   site: z.object({ address: z.string(), lat: z.number().optional(), lon: z.number().optional(), rotation: z.number().optional() }).optional(),
   /** Nur im Editor: Himmelsrichtung. north = Richtung von Norden im Plan in Grad, 0 = oben, im Uhrzeigersinn */
@@ -289,7 +297,7 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, site: true, texts: true, compass: true }).extend({
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, site: true, look: true, texts: true, compass: true }).extend({
   rooms: z.array(Room.omit({ style: true, floor: true })), windows: z.array(
     Window.extend({
       depth: z
@@ -299,4 +307,4 @@ export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote
         ),
     }),
   ),
-  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });
+  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true })) });

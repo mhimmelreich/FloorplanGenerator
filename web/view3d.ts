@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { FloorPlan } from "../shared/schema.ts";
+import type { FloorPlan, FurnitureLook } from "../shared/schema.ts";
+import { STYLED } from "../shared/furniture.ts";
 import { wallBlocks } from "../shared/render.ts";
 
 type Furniture = FloorPlan["furniture"][number];
@@ -59,6 +60,13 @@ const SOIL = mat(0x4a3a2c);
 const WALL = mat(0xe9e6e1);
 const CONCRETE = mat(0xc9c7c2, { side: THREE.DoubleSide });
 const WALL_TOP = mat(0xa39b9c);
+
+/** Je Möbelstil: Standardmaterial → Material im Stil */
+const LOOK_MATERIALS: Record<string, Map<THREE.Material, THREE.Material> | undefined> = {
+  wood: new Map([[WHITE, mat(0xe2c79c)], [FABRIC, mat(0xcdbfa8)], [FABRIC_DARK, mat(0xa8947a, { roughness: 1 })], [RED, mat(0x8a5a3a)], [GREY, mat(0x6e4a30)]]),
+  dark: new Map([[WHITE, mat(0x4b4f55)], [FABRIC, mat(0x6f747b)], [FABRIC_DARK, mat(0x474b50, { roughness: 1 })], [RED, mat(0x2f3133)], [GREY, mat(0x1f2022)], [WOOD, mat(0x6b4a30)], [WOOD_DARK, mat(0x3a2a1c)]]),
+  scandi: new Map([[FABRIC, mat(0xb9cbd8)], [FABRIC_DARK, mat(0x8fa5b5, { roughness: 1 })], [RED, mat(0xe9c46a)], [GREY, mat(0xc9a54e)], [WOOD, mat(0xe3c79b)], [WOOD_DARK, mat(0xc9a878)]]),
+};
 
 // Standort für den Sonnenlauf: Hochtaunuskreis
 const LAT = 50.22;
@@ -200,7 +208,7 @@ export class View3D {
       }
     }
 
-    for (const f of plan.furniture) this.furniture(f, model);
+    for (const f of plan.furniture) this.furniture(f, model, plan.look);
 
     // Unsichtbare Decke über allen Innenräumen: Sie ist nur für den Schattenwurf da, damit beim
     // Sonnenlauf Licht allein durch Fenster und Türen fällt, als wäre die Wohnung geschlossen.
@@ -284,13 +292,16 @@ export class View3D {
   }
 
   /** Ein Möbel aus mehreren Körpern. Lokal liegt die Wandseite bei -z (im Plan oben), die Front bei +z. */
-  private furniture(f: Furniture, model: THREE.Group) {
+  private furniture(f: Furniture, model: THREE.Group, planLook?: FurnitureLook) {
+    const look = STYLED.has(f.type) ? LOOK_MATERIALS[f.look ?? planLook ?? "standard"] : undefined;
     const g = new THREE.Group();
     g.position.set(f.x * M, 0, f.y * M);
     g.rotation.y = (-f.rotation * Math.PI) / 180;
     model.add(g);
     const { w, h } = f;
     const add = (mesh: THREE.Mesh, shadow = true) => {
+      const styled = look?.get(mesh.material as THREE.Material);
+      if (styled) mesh.material = styled;
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
       g.add(mesh);

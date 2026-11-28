@@ -599,7 +599,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   }
 
   // Möbel (Schächte gehören zur Wand und kommen später)
-  for (const f of plan.furniture) if (f.type !== "shaft") out.push(drawFurniture(f));
+  for (const f of plan.furniture) if (f.type !== "shaft") out.push(drawFurniture(f, plan.look));
 
   // Wände
   out.push(

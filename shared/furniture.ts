@@ -1,4 +1,4 @@
-import type { Furniture } from "./schema.ts";
+import type { Furniture, FurnitureLook } from "./schema.ts";
 
 /**
  * Eigene, prozedural gezeichnete Möbelsymbole (Draufsicht).
@@ -401,14 +401,43 @@ const DRAW: Record<Furniture["type"], Draw> = {
 /** Symbole, die flach am Boden liegen bzw. zur Wand gehören und keinen Schatten werfen. */
 const FLAT = new Set<Furniture["type"]>(["rug", "shaft", "stairs_straight", "stairs_winder_left", "stairs_winder_right"]);
 
-export function drawFurniture(f: Furniture): string {
-  const body = DRAW[f.type](f.w, f.h, f);
+/** Möbel, deren Aussehen sich mit dem Stil ändert */
+export const STYLED = new Set<Furniture["type"]>([
+  "bed_double", "bed_single", "bed_water", "nightstand", "wardrobe", "shelf", "kitchen_counter", "sofa", "sofa_corner",
+  "armchair", "coffee_table", "dining_table", "desk", "chair", "tv_unit",
+]);
+
+/** Je Stil: Farbe im Standard → Farbe im Stil */
+const LOOKS: Record<Exclude<FurnitureLook, "standard">, Record<string, string>> = {
+  wood: {
+    "#fcfcfb": "#e2c79c", "#fdfdfc": "#d9b98a", "#d2a273": "#a9814f", "#b9b6b0": "#b08d5e", "#cfccc6": "#c4a273",
+    "#c3c6c9": "#b7a48c", "#b3b6b9": "#a8947a", "#c9cccf": "#bfad94", "#e3e5e7": "#e6dccb", "#cdd0d2": "#d3c5ae",
+    "#b4b7ba": "#a8977f", "#d5463d": "#8a5a3a", "#8f9498": "#6e4a30",
+  },
+  dark: {
+    "#fcfcfb": "#4b4f55", "#fdfdfc": "#3f4247", "#d2a273": "#2b2d30", "#b9b6b0": "#2f3236", "#cfccc6": "#62666c",
+    "#c3c6c9": "#55595f", "#b3b6b9": "#474b50", "#c9cccf": "#5a5e64", "#e3e5e7": "#7b8087", "#cdd0d2": "#696e75",
+    "#b4b7ba": "#4a4e53", "#d5463d": "#2f3133", "#8f9498": "#1f2022", "#cf9458": "#6b4a30", "#b9793f": "#523622",
+  },
+  scandi: {
+    "#fdfdfc": "#ecd9b8", "#d2a273": "#c9a878", "#c3c6c9": "#9fb3c1", "#b3b6b9": "#8fa5b5", "#c9cccf": "#a9bccb",
+    "#e3e5e7": "#cfdde7", "#cdd0d2": "#b9cbd8", "#b4b7ba": "#8fa3b1", "#d5463d": "#e9c46a", "#8f9498": "#c9a54e",
+    "#cf9458": "#e3c79b", "#b9793f": "#d1b07e",
+  },
+};
+const recolor = (svg: string, look: keyof typeof LOOKS) => svg.replace(/#[0-9a-f]{6}/gi, (c) => LOOKS[look][c.toLowerCase()] ?? c);
+
+/** Zeichnet ein Möbel. planLook = Stil des Plans, den ein eigener Stil des Möbels übersteuert. */
+export function drawFurniture(f: Furniture, planLook?: FurnitureLook): string {
+  let body = DRAW[f.type](f.w, f.h, f);
+  const look = f.look ?? planLook ?? "standard";
+  if (look !== "standard" && STYLED.has(f.type)) body = recolor(body, look).replace(/url\(#fp-(wood|back|cushion)\)/g, `url(#fp-$1-${look})`);
   const filter = FLAT.has(f.type) ? "" : ` filter="url(#fp-shadow-sm)"`;
   return `<g transform="translate(${n(f.x)} ${n(f.y)}) rotate(${n(f.rotation)})"${filter}>${body}</g>`;
 }
 
 /** Verläufe, die die Möbelsymbole verwenden. */
-export const FURNITURE_DEFS = `
+const BASE_DEFS = `
 <linearGradient id="fp-wood" x1="0" y1="0" x2="1" y2="1">
   <stop offset="0" stop-color="#cf9458"/><stop offset="1" stop-color="#b9793f"/>
 </linearGradient>
@@ -436,3 +465,14 @@ export const FURNITURE_DEFS = `
 <radialGradient id="fp-basin" cx="0.5" cy="0.5" r="0.75">
   <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe1e3"/>
 </radialGradient>`;
+
+/** Die Standardverläufe und je Stil eingefärbte Fassungen von Holz, Lehne und Polster */
+export const FURNITURE_DEFS =
+  BASE_DEFS +
+  (Object.keys(LOOKS) as (keyof typeof LOOKS)[])
+    .map((look) =>
+      (BASE_DEFS.match(/<linearGradient id="fp-(wood|back|cushion)"[\s\S]*?<\/linearGradient>/g) ?? [])
+        .map((g) => recolor(g, look).replace(/id="(fp-\w+)"/, `id="$1-${look}"`))
+        .join(""),
+    )
+    .join("");
