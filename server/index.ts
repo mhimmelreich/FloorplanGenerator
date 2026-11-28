@@ -304,6 +304,42 @@ app.delete("/api/history/:id/edit", (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- Adresse suchen (OpenStreetMap Nominatim) ----------
+
+const geoCache = new Map<string, unknown>();
+let geoNext = 0;
+app.get("/api/geocode", async (req, res) => {
+  const q = String(req.query.q ?? "").trim().slice(0, 200);
+  if (q.length < 3) {
+    res.status(400).json({ error: "Bitte eine Adresse eingeben." });
+    return;
+  }
+  const hit = geoCache.get(q.toLowerCase());
+  if (hit) {
+    res.json(hit);
+    return;
+  }
+  try {
+    // Nominatim erlaubt höchstens eine Anfrage je Sekunde
+    const wait = Math.max(0, geoNext - Date.now());
+    geoNext = Date.now() + wait + 1100;
+    if (wait) await new Promise((done) => setTimeout(done, wait));
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=de&q=${encodeURIComponent(q)}`;
+    const response = await fetch(url, { headers: { "User-Agent": `Planwandler/1.0 (${process.env.PASSKEY_RP_ID ?? "selbst gehostet"})` } });
+    const list = (await response.json()) as { lat: string; lon: string; display_name: string }[];
+    if (!response.ok || !list.length) {
+      res.status(404).json({ error: "Zu dieser Adresse wurde nichts gefunden." });
+      return;
+    }
+    const found = { lat: Number(list[0].lat), lon: Number(list[0].lon), name: list[0].display_name };
+    if (geoCache.size > 500) geoCache.clear();
+    geoCache.set(q.toLowerCase(), found);
+    res.json(found);
+  } catch {
+    res.status(502).json({ error: "Die Adresssuche ist gerade nicht erreichbar." });
+  }
+});
+
 // ---------- Schriften und Banner ----------
 
 const assetsDir = () => process.env.FLOORPLAN_ASSETS_DIR;

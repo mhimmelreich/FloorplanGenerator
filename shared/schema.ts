@@ -186,6 +186,8 @@ export const FloorPlan = z.object({
   texts: z
     .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), style: TextStyle.optional() }))
     .optional(),
+  /** Nur im Editor: Adresse des Objekts und Lage des Plans auf der Karte (rotation = Drehung im Uhrzeigersinn in Grad) */
+  site: z.object({ address: z.string(), lat: z.number().optional(), lon: z.number().optional(), rotation: z.number().optional() }).optional(),
   /** Nur im Editor: Himmelsrichtung. north = Richtung von Norden im Plan in Grad, 0 = oben, im Uhrzeigersinn */
   compass: z.object({ north: z.number(), show: z.boolean() }).optional(),
   /** Nur im Editor: optionaler Banner */
@@ -287,7 +289,7 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, texts: true, compass: true }).extend({
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, site: true, texts: true, compass: true }).extend({
   rooms: z.array(Room.omit({ style: true, floor: true })), windows: z.array(
     Window.extend({
       depth: z

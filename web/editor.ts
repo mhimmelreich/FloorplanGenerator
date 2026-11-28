@@ -278,6 +278,13 @@ export class Editor {
     el<HTMLInputElement>("p-dimnote").addEventListener("input", (e) =>
       edit((plan) => (plan.dimNote = { ...plan.dimNote, text: (e.target as HTMLInputElement).value })),
     );
+    el<HTMLInputElement>("p-address").addEventListener("change", (e) => {
+      const address = (e.target as HTMLInputElement).value.trim();
+      edit((plan) => {
+        if (!address) delete plan.site;
+        else if (plan.site?.address !== address) plan.site = { address };
+      });
+    });
     el<HTMLInputElement>("p-north").addEventListener("input", (e) => this.setNorth((e.target as HTMLInputElement).value));
     el<HTMLInputElement>("p-northshow").addEventListener("change", (e) => {
       const show = (e.target as HTMLInputElement).checked;
@@ -558,6 +565,14 @@ export class Editor {
     this.render();
   }
 
+  /** Ändert den Plan von außen, mit Eintrag für Rückgängig */
+  change(apply: (plan: FloorPlan) => void) {
+    if (!this.plan) return;
+    this.remember();
+    apply(this.plan);
+    this.render();
+  }
+
   currentPlan(): FloorPlan | undefined {
     return this.plan;
   }
@@ -685,6 +700,7 @@ export class Editor {
       if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
       if (freeText && active !== byId("t-color")) byId("t-color").value = /^#[0-9a-f]{6}$/i.test(freeText.color) ? freeText.color : "#3a3a3a";
       if (active !== byId("p-title")) byId("p-title").value = this.plan.title;
+      if (active !== byId("p-address")) byId("p-address").value = this.plan.site?.address ?? "";
       if (active !== byId("p-north")) byId("p-north").value = this.plan.compass ? String(this.plan.compass.north) : "";
       (byId("p-northshow") as HTMLInputElement).checked = !!this.plan.compass?.show;
       document.getElementById("p-dimnote-field")!.hidden = !this.ui.dimensions.checked;

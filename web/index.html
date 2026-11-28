@@ -210,6 +210,8 @@
           <label class="field stack">Hinweis <input id="p-note" type="text" class="wide" /></label>
           <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen <span class="info" tabindex="0" data-tip="Maßketten oben und links und die Fläche unter jedem Raumnamen. Erscheint auch in SVG und PNG.">i</span></label>
           <label id="p-dimnote-field" class="field stack" hidden>Maßhinweis <span class="info" tabindex="0" data-tip="Erscheint nur bei eingeschalteter Bemaßung unten rechts auf dem Blatt und lässt sich dort mit der Maus verschieben. Ein leeres Feld blendet den Hinweis aus.">i</span> <input id="p-dimnote" type="text" class="wide" /></label>
+          <label class="field stack">Adresse <span class="info" tabindex="0" data-tip="Adresse des Objekts. „Auf Karte ausrichten“ legt den Plan dort auf eine Karte von OpenStreetMap. Plan verschieben und drehen, bis er auf dem Gebäude liegt, dann wird die Nordrichtung übernommen. Die Adresse wird dafür an die Adresssuche von OpenStreetMap geschickt, die Kartenbilder lädt dein Browser direkt von dort.">i</span> <input id="p-address" type="text" class="wide" placeholder="Straße Hausnummer, Ort" /></label>
+          <button id="map-open" class="secondary full" type="button">Auf Karte ausrichten</button>
           <div class="northrow">
             <label class="field">Norden <input id="p-north" type="number" min="0" max="359" step="5" placeholder="–" class="narrow" /> °</label>
             <span class="info" tabindex="0" data-tip="Richtung, in der Norden auf dem Plan liegt: 0 = oben, 90 = rechts, 180 = unten, 270 = links. Wird für den Sonnenlauf in der 3D-Ansicht gebraucht.">i</span>
@@ -291,5 +293,16 @@
     <footer class="statusleiste"><span></span><span id="status-copy"></span><span id="status-version" class="version"></span></footer>
     <script type="module" src="./main.ts"></script>
   <div id="tip" class="tip" hidden></div>
+<dialog id="mapdialog" class="mapdialog">
+  <div class="mapdialog-head"><strong>Plan auf der Karte ausrichten</strong> <span class="info" tabindex="0" data-tip="Den Plan mit der Maus auf das Gebäude ziehen und mit dem Regler drehen, bis die Umrisse passen. Der rote Pfeil zeigt die Oberkante des Plans. „Übernehmen“ trägt die Nordrichtung ein.">i</span>
+    <span id="map-status" class="minihint"></span></div>
+  <div id="map" class="mapstage"></div>
+  <div class="mapdialog-foot">
+    <label class="field">Drehung <input id="map-rot" type="range" min="0" max="359" step="1" /> <input id="map-rotnum" type="number" min="0" max="359" step="1" class="narrow" /> °</label>
+    <span class="grow"></span>
+    <button id="map-cancel" class="secondary" type="button">Abbrechen</button>
+    <button id="map-apply" type="button">Übernehmen</button>
+  </div>
+</dialog>
 </body>
 </html>

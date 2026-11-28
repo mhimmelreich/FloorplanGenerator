@@ -4,6 +4,7 @@ import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { FloorPlan } from "../shared/schema.ts";
 import { Editor } from "./editor.ts";
 import { initLibrary } from "./library.ts";
+import { initMap } from "./map.ts";
 import { initBanner } from "./banner.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -911,6 +912,7 @@ $("png").addEventListener("click", async () => {
 
 initBanner(editor);
 initLibrary(editor);
+initMap(editor);
 
 // Hilfetexte erscheinen nur beim Überfahren eines (i)
 const tip = $("tip");
