@@ -1,4 +1,4 @@
-# FloorplanGenerator
+# Planwandler (Repository: FloorplanGenerator)
 
 Wandelt einen technischen Grundriss (PDF, Scan oder Foto) automatisch in eine Exposé-Grafik um.
 

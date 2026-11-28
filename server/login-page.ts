@@ -5,7 +5,7 @@ export const loginPage = `<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<title>Anmelden · FloorplanGenerator</title>
+<title>Anmelden · Planwandler</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg" />
 <style>
   :root { --ink: #2b2b2b; --muted: #6f6c68; --line: #dcd8d1; --bg: #f4f2ee; --accent: #3d5a73; font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); }
@@ -31,7 +31,7 @@ export const loginPage = `<!doctype html>
 <body>
 <form id="form" autocomplete="on">
   <img class="logo" src="/logo.svg" alt="" width="56" height="56" />
-  <h1>FloorplanGenerator</h1>
+  <h1>Planwandler</h1>
   <p>Bitte anmelden.</p>
   <label for="name">Benutzername</label>
   <input id="name" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />

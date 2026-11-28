@@ -335,7 +335,7 @@ export function setupAuth(app: Express): Auth {
 
   app.post("/api/auth/passkey/register/options", async (req, res) => {
     const options = await generateRegistrationOptions({
-      rpName: "FloorplanGenerator",
+      rpName: "Planwandler",
       rpID: rpID(req),
       userName: me(res).name,
       userDisplayName: me(res).name,
