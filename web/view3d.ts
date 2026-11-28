@@ -769,7 +769,9 @@ export class View3D {
         }
         break;
       case "shaft":
-        whole(0, WALL_H, WALL);
+        // Baukörper auf Raumhöhe, rund als (elliptischer) Zylinder
+        if (f.round) cyl(0, 0, w / 2, 0, WALL_H, WALL, w / 2, 1, h / w);
+        else whole(0, WALL_H, WALL);
         break;
       case "stairs_straight":
       case "stairs_winder_left":

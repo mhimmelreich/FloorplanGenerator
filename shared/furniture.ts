@@ -376,25 +376,29 @@ const DRAW: Record<Furniture["type"], Draw> = {
   stairs_winder_right: stairs(true),
   stairs_winder_left: stairs(true, true),
   shaft: (w, h, f) => {
-    const flues = Math.round(f?.flues ?? 0);
-    if (flues >= 1) {
-      // Schornstein: runde Züge in einer Reihe entlang der längeren Seite
-      const along = w >= h;
-      const cell = (along ? w : h) / flues;
-      const fit = Math.min(cell, along ? h : w);
-      const r = f?.flueSize ? Math.min(f.flueSize, fit - 2) / 2 : fit * 0.33;
-      let s = rect(-w / 2, -h / 2, w, h, WALL_COLOR);
-      for (let i = 0; i < flues; i++) {
-        const c = -(along ? w : h) / 2 + cell * (i + 0.5);
-        s += `<circle cx="${n(along ? c : 0)}" cy="${n(along ? 0 : c)}" r="${n(r)}" fill="#ffffff" stroke="#6b6462" stroke-width="1.2"/>`;
-      }
-      return s;
+    // Baukörper: Rechteck oder Kreis in Wandfarbe, wahlweise mit runden oder eckigen Aussparungen in einer Reihe
+    const count = Math.max(1, Math.round(f?.flues ?? 0));
+    const hole = f?.hole ?? ((f?.flues ?? 0) >= 1 ? "round" : "rect");
+    const body = f?.round
+      ? `<ellipse cx="0" cy="0" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${WALL_COLOR}"/>`
+      : rect(-w / 2, -h / 2, w, h, WALL_COLOR);
+    if (hole === "none") return body;
+    const along = w >= h;
+    const cell = (along ? w : h) / count;
+    const fit = Math.min(cell, along ? h : w);
+    // Ohne Angabe wie bisher: runde Züge zwei Drittel, die eckige Aussparung gut 40 % der Breite
+    const size = f?.flueSize ? Math.min(f.flueSize, fit - 2) : fit * (hole === "round" ? 0.66 : f?.round ? 0.5 : 0.42);
+    let s = body;
+    for (let i = 0; i < count; i++) {
+      const c = -(along ? w : h) / 2 + cell * (i + 0.5);
+      const cx = along ? c : 0;
+      const cy = along ? 0 : c;
+      s +=
+        hole === "round"
+          ? `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(size / 2)}" fill="#ffffff" stroke="#6b6462" stroke-width="1.2"/>`
+          : rect(cx - size / 2, cy - size / 2, size, size, "#ffffff");
     }
-    const q = Math.min(w, h) * 0.42;
-    return (
-      rect(-w / 2, -h / 2, w, h, WALL_COLOR) +
-      rect(-q / 2, -q / 2, q, q, "#ffffff")
-    );
+    return s;
   },
 };
 

@@ -162,8 +162,12 @@ export const Furniture = z.object({
   look: z.enum(FURNITURE_LOOKS).optional(),
   /** Nur im Editor: Höhe des Objekts in cm für die 3D-Ansicht. Ohne Angabe die übliche Höhe der Möbelart. */
   height: z.number().optional(),
-  /** Nur im Editor: Durchmesser eines Zuges in cm */
+  /** Nur im Editor: Größe einer Aussparung in cm (Durchmesser oder Kantenlänge) */
   flueSize: z.number().optional(),
+  /** Nur im Editor: Baukörper (Typ "shaft") mit rundem statt rechteckigem Grundriss */
+  round: z.boolean().optional(),
+  /** Nur im Editor: Aussparung im Baukörper. Ohne Angabe wie früher: mit Zügen rund, sonst eckig. */
+  hole: z.enum(["none", "round", "rect"]).optional(),
 });
 
 /** Banner mit Maklerlogo auf dem Blatt. Lage und Größe sind Anteile der Seite, Texte Anteile der Bannerhöhe. */
@@ -316,4 +320,4 @@ export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, titlePo
         ),
     }),
   ),
-  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true, height: true })) });
+  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, look: true, stair: true, slab: true, rail: true, height: true, round: true, hole: true })) });

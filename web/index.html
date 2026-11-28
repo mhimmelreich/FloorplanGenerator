@@ -201,8 +201,10 @@
             <label class="field">Brüstung <input id="w-sill" type="number" min="0" max="195" step="5" /> cm <span class="info" tabindex="0" data-tip="Höhe der Brüstung unter dem Fenster in der 3D-Ansicht, üblich sind 90 cm. Mit 0 reicht das Fenster bis zum Boden. Im Grundriss ändert sich nichts.">i</span></label>
           </div>
           <div id="flueoptions" class="toolbar sub" hidden>
-            <label class="field">Züge <input id="flues" type="number" min="0" max="12" step="1" /> <span class="info" tabindex="0" data-tip="Anzahl der Schornsteinzüge. Mit 0 wird ein einfacher Schacht gezeichnet.">i</span></label>
-            <label class="field">Durchmesser <input id="flue-size" type="number" min="0" max="100" step="1" /> cm <span class="info" tabindex="0" data-tip="Durchmesser eines Zuges. Mit 0 wird er passend zur Größe des Schornsteins gewählt.">i</span></label>
+            <label class="field">Form <select id="body-form"><option value="rect">Rechteck</option><option value="round">Kreis</option></select> <span class="info" tabindex="0" data-tip="Grundriss des Baukörpers. Er steht in 3D auf Raumhöhe, die Höhe lässt sich oben ändern. Breite und Tiefe bestimmen die Größe, beim Kreis auch ein Oval.">i</span></label>
+            <label class="field">Aussparung <select id="body-hole"><option value="none">Keine</option><option value="round">Rund</option><option value="rect">Eckig</option></select> <span class="info" tabindex="0" data-tip="Ohne Aussparung entsteht ein Pfeiler oder eine Säule, mit runder ein Schornstein mit Zügen, mit eckiger ein Schacht.">i</span></label>
+            <label class="field" id="flues-field">Anzahl <input id="flues" type="number" min="1" max="12" step="1" /> <span class="info" tabindex="0" data-tip="Anzahl der Aussparungen in einer Reihe, zum Beispiel die Züge eines Schornsteins.">i</span></label>
+            <label class="field" id="flue-size-field">Größe <input id="flue-size" type="number" min="0" max="100" step="1" /> cm <span class="info" tabindex="0" data-tip="Durchmesser oder Kantenlänge einer Aussparung. Mit 0 wird sie passend zur Größe des Baukörpers gewählt.">i</span></label>
           </div>
           <div id="groupoptions" class="toolbar sub" hidden>
             <span id="group-count" class="seglabel" hidden></span>

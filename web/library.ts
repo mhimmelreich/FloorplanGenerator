@@ -10,7 +10,7 @@ const GROUPS: [string, FurnitureType[]][] = [
   ["Bad", ["bathtub", "shower", "toilet", "washbasin"]],
   ["Balkon", ["balcony_table", "balcony_chair", "flower_box"]],
   ["Garten", ["tree", "bush", "hedge", "plant", "flower_box"]],
-  ["Treppen und Schächte", ["stairs_straight", "stairs_winder_left", "stairs_winder_right", "shaft"]],
+  ["Treppen und Baukörper", ["stairs_straight", "stairs_winder_left", "stairs_winder_right", "shaft"]],
 ];
 
 const thumb = (type: FurnitureType) => {

@@ -47,7 +47,7 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   balcony_table: ["Balkontisch", 70, 70],
   balcony_chair: ["Balkonstuhl", 50, 50],
   flower_box: ["Blumenkasten", 60, 16],
-  shaft: ["Schornstein/Schacht", 40, 40],
+  shaft: ["Baukörper (Schacht, Pfeiler, Säule)", 40, 40],
   stairs_straight: ["Treppe gerade", 100, 280],
   stairs_winder_left: ["Treppe gewendelt, Antritt links", 100, 300],
   stairs_winder_right: ["Treppe gewendelt, Antritt rechts", 100, 300],
@@ -92,6 +92,11 @@ function roomTypeOf(name: string): FloorPlan["rooms"][number]["type"] | undefine
 }
 
 /** Editor für das fertige Ergebnis: arbeitet direkt auf dem Grundriss-Modell und zeichnet es neu. */
+/** Aussparung eines Baukörpers. Ältere Pläne ohne Angabe: mit Zügen rund, sonst eckig. */
+function bodyHole(f: { hole?: "none" | "round" | "rect"; flues?: number }): "none" | "round" | "rect" {
+  return f.hole ?? ((f.flues ?? 0) >= 1 ? "round" : "rect");
+}
+
 export class Editor {
   private plan?: FloorPlan;
   private selected?: Selection;
@@ -515,23 +520,39 @@ export class Editor {
       this.remember();
       const value = Math.max(0, Math.min(100, Number(ui.flueSize.value) || 0));
       if (value) {
+        f.hole ??= bodyHole(f);
         f.flueSize = value;
-        f.flues ??= 1;
       } else delete f.flueSize;
+      this.render();
+    });
+    el<HTMLSelectElement>("body-form").addEventListener("change", (event) => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      if (!f || f.type !== "shaft") return;
+      this.remember();
+      f.hole ??= bodyHole(f);
+      if ((event.target as HTMLSelectElement).value === "round") f.round = true;
+      else delete f.round;
+      this.render();
+    });
+    el<HTMLSelectElement>("body-hole").addEventListener("change", (event) => {
+      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
+      if (!f || f.type !== "shaft") return;
+      this.remember();
+      f.hole = (event.target as HTMLSelectElement).value as "none" | "round" | "rect";
       this.render();
     });
     ui.flues.addEventListener("change", () => {
       const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
       if (!f || f.type !== "shaft") return;
       this.remember();
-      const count = Math.max(0, Math.min(12, Math.round(Number(ui.flues.value) || 0)));
-      if (count) {
-        f.flues = count;
-        // Die lange Seite wächst mit, damit jeder Zug Platz hat
-        const short = Math.min(f.w, f.h);
-        if (f.w >= f.h) f.w = Math.max(f.w, short * count);
-        else f.h = Math.max(f.h, short * count);
-      } else delete f.flues;
+      const count = Math.max(1, Math.min(12, Math.round(Number(ui.flues.value) || 1)));
+      // Die bisherige Art der Aussparung festhalten, bevor die Anzahl sie verändern würde
+      f.hole ??= bodyHole(f);
+      f.flues = count;
+      // Die lange Seite wächst mit, damit jede Aussparung Platz hat
+      const short = Math.min(f.w, f.h);
+      if (f.w >= f.h) f.w = Math.max(f.w, short * count);
+      else f.h = Math.max(f.h, short * count);
       this.render();
     });
     ui.groupMake.addEventListener("click", () => {
@@ -842,7 +863,14 @@ export class Editor {
       const f = kind === "furniture" && !many ? this.plan.furniture[this.selected!.index] : undefined;
       this.ui.furnOptions.hidden = !f;
       this.ui.flueOptions.hidden = f?.type !== "shaft";
-      if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(f.flues ?? 0);
+      if (f?.type === "shaft") {
+        const hole = bodyHole(f);
+        (document.getElementById("body-form") as HTMLSelectElement).value = f.round ? "round" : "rect";
+        (document.getElementById("body-hole") as HTMLSelectElement).value = hole;
+        document.getElementById("flues-field")!.hidden = hole === "none";
+        document.getElementById("flue-size-field")!.hidden = hole === "none";
+      }
+      if (f?.type === "shaft" && document.activeElement !== this.ui.flues) this.ui.flues.value = String(Math.max(1, f.flues ?? 1));
       if (f?.type === "shaft" && document.activeElement !== this.ui.flueSize) this.ui.flueSize.value = String(f.flueSize ?? 0);
       const sheetText = kind === "title" ? this.plan.title : kind === "note" ? (this.plan.note ?? "Plan, nicht maßstäblich") : kind === "dimnote" ? (this.plan.dimNote?.text ?? DIM_NOTE) : undefined;
       const textKind = kind === "label" || kind === "text" || sheetText !== undefined;
