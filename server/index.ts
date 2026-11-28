@@ -9,6 +9,15 @@ import { FloorPlan, upgradePlan, Banner } from "../shared/schema.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = express();
+// Frühere Adresse der App: leitet dauerhaft auf die aktuelle um
+const redirectFrom = process.env.REDIRECT_FROM;
+const publicHost = process.env.PASSKEY_RP_ID;
+if (redirectFrom && publicHost) {
+  app.use((req, res, next) => {
+    if ((req.headers.host ?? "").split(":")[0].toLowerCase() === redirectFrom) res.redirect(308, `https://${publicHost}${req.originalUrl}`);
+    else next();
+  });
+}
 app.use(express.json({ limit: "30mb" }));
 
 const MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
