@@ -128,8 +128,14 @@ export const Furniture = z.object({
   group: z.number().optional(),
   /** Nur im Editor: Anzahl der Züge eines Schornsteins (Typ "shaft") */
   flues: z.number().optional(),
-  /** Nur im Editor: Treppe mit offenen Stufen auf Wangen statt massiv (3D-Ansicht) */
+  /** Veraltet, ersetzt durch stair */
   open: z.boolean().optional(),
+  /** Nur im Editor: Bauart der Treppe in 3D. Ohne Angabe offene Stufen auf Wangen. */
+  stair: z.enum(["stringer", "harp", "concrete", "solid"]).optional(),
+  /** Nur im Editor: Dicke der Laufplatte einer Betontreppe in cm */
+  slab: z.number().optional(),
+  /** Nur im Editor: Geländer der Treppe. Ohne Angabe an der Pfostenseite. */
+  rail: z.enum(["inner", "both", "none"]).optional(),
   /** Nur im Editor: Durchmesser eines Zuges in cm */
   flueSize: z.number().optional(),
 });
@@ -263,4 +269,4 @@ export function upgradePlan(raw: unknown): FloorPlan {
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true, compass: true }).extend({
-  rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true })) });
+  rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });

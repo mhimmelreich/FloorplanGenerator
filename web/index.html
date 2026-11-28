@@ -165,7 +165,22 @@
               </select>
             </label>
             <label class="check"><input id="stair-down" type="checkbox" /> Führt nach unten</label>
-            <label class="check"><input id="stair-open" type="checkbox" /> Offene Stufen auf Wangen <span class="info" tabindex="0" data-tip="In der 3D-Ansicht als Wangentreppe: einzelne Trittstufen auf seitlichen Wangen statt eines massiven Treppenkörpers. Im Grundriss ändert sich nichts.">i</span></label>
+            <label class="field">Bauart <span class="info" tabindex="0" data-tip="Aufbau der Treppe in der 3D-Ansicht. Wangentreppe: offene Stufen auf seitlichen Wangen. Harfentreppe: offene Stufen, an der freien Seite von Stäben bis zur Decke getragen. Betontreppe: Stufen auf einer Laufplatte mit einstellbarer Dicke. Massiv: geschlossener Körper bis zum Boden. Im Grundriss ändert sich nichts.">i</span>
+              <select id="stair-kind">
+                <option value="stringer">Wangentreppe</option>
+                <option value="harp">Harfentreppe</option>
+                <option value="concrete">Betontreppe</option>
+                <option value="solid">Massiv</option>
+              </select>
+            </label>
+            <label id="stair-slab-field" class="field">Plattendicke <input id="stair-slab" type="number" min="4" max="60" step="1" /> cm</label>
+            <label class="field">Geländer
+              <select id="stair-rail">
+                <option value="inner">innen</option>
+                <option value="both">beidseitig</option>
+                <option value="none">ohne</option>
+              </select>
+            </label>
             <label id="stair-entry-field" class="field">Antritt <input id="stair-entry" type="number" min="0" max="400" step="1" /> cm <span class="info" tabindex="0" data-tip="Gerade Stufen, die neben dem Pfosten seitlich über die Laufbreite hinausragen. Auch mit dem orangen Griff ziehbar.">i</span></label>
           </div>
         </section>

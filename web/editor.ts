@@ -238,14 +238,23 @@ export class Editor {
       this.render();
     });
     ui.dimensions.addEventListener("change", () => this.render());
-    document.getElementById("stair-open")!.addEventListener("change", (e) => {
-      const f = this.selected?.kind === "furniture" ? this.plan?.furniture[this.selected.index] : undefined;
-      if (!f?.type.startsWith("stairs")) return;
-      this.remember();
-      if ((e.target as HTMLInputElement).checked) f.open = true;
-      else delete f.open;
-      this.render();
+    const stairField = (id: string, apply: (f: Furniture, value: string) => void) =>
+      document.getElementById(id)!.addEventListener("change", (e) => {
+        const f = stair();
+        if (!f) return;
+        this.remember();
+        apply(f, (e.target as HTMLInputElement).value);
+        this.render();
+      });
+    stairField("stair-kind", (f, value) => {
+      if (value === "stringer") delete f.stair;
+      else f.stair = value as Furniture["stair"];
     });
+    stairField("stair-rail", (f, value) => {
+      if (value === "inner") delete f.rail;
+      else f.rail = value as Furniture["rail"];
+    });
+    stairField("stair-slab", (f, value) => (f.slab = Math.max(4, Math.min(60, Number(value) || 18))));
     // Texte: Titel, Hinweis, Raumnamen und freie Texte
     const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
     const edit = (change: (plan: FloorPlan) => void) => {
@@ -664,7 +673,11 @@ export class Editor {
       this.ui.stairOptions.hidden = !isStair;
       if (f && isStair) {
         this.ui.stairDown.checked = !!f.down;
-        (document.getElementById("stair-open") as HTMLInputElement).checked = !!f.open;
+        (document.getElementById("stair-kind") as HTMLSelectElement).value = f.stair ?? "stringer";
+        (document.getElementById("stair-rail") as HTMLSelectElement).value = f.rail ?? "inner";
+        document.getElementById("stair-slab-field")!.hidden = f.stair !== "concrete";
+        const slab = document.getElementById("stair-slab") as HTMLInputElement;
+        if (document.activeElement !== slab) slab.value = String(f.slab ?? 18);
         this.ui.stairType.value = f.type;
         this.ui.stairEntryField.hidden = !f.type.startsWith("stairs_winder");
         if (document.activeElement !== this.ui.stairEntry) this.ui.stairEntry.value = String(Math.round(f.entry ?? 0));

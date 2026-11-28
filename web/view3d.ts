@@ -45,6 +45,7 @@ const GLASS = new THREE.MeshStandardMaterial({ color: 0xbfe2ea, transparent: tru
 const POT = mat(0x9a6b4a);
 const SOIL = mat(0x4a3a2c);
 const WALL = mat(0xe9e6e1);
+const CONCRETE = mat(0xc9c7c2, { side: THREE.DoubleSide });
 const WALL_TOP = mat(0xa39b9c);
 
 // Standort für den Sonnenlauf: Hochtaunuskreis
@@ -613,19 +614,41 @@ export class View3D {
           }
           break;
         }
-        /** Eine Stufe: dunkler Unterbau und helle Trittplatte mit kleinem Überstand */
-        const step = (pts: [number, number][], level: number) => {
+        const kind = f.stair ?? "stringer";
+        const rails = f.rail ?? "inner";
+        const harp = kind === "harp";
+        const concrete = kind === "concrete";
+        const RAIL = concrete ? STEEL : WOOD_DARK;
+        // Senkrechte Dicke der Laufplatte einer Betontreppe
+        const drop = Math.max(4, f.slab ?? 18) * (Math.hypot(tread, rise) / tread);
+        /** Körper mit schräger Unterseite zwischen Vorder- und Hinterkante einer Stufe */
+        const ramp = (front: [number, number][], back: [number, number][], top: number, zf: number, zb: number) => {
+          const v = (p: [number, number], z: number) => [p[0] * mx * M, z * M, p[1] * M];
+          const [a, bb, c, d] = [front[0], front[1], back[1], back[0]];
+          const P = [v(a, top), v(bb, top), v(c, top), v(d, top), v(a, zf), v(bb, zf), v(c, zb), v(d, zb)];
+          const quads = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+          const pos: number[] = [];
+          for (const [i, j, k, m] of quads) for (const n of [i, j, k, i, k, m]) pos.push(...P[n]);
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+          geometry.computeVertexNormals();
+          add(new THREE.Mesh(geometry, CONCRETE));
+        };
+        /** Eine Stufe. edges = Vorder- und Hinterkante für die schräge Unterseite der Betontreppe */
+        const step = (pts: [number, number][], level: number, edges?: [[number, number][], [number, number][]]) => {
           const top = level * rise;
           if (top > WALL_H + rise) return;
-          if (f.open) prism(flip(pts), top - 5, top, WOOD);
-          else {
+          if (concrete) {
+            if (edges) ramp(edges[0], edges[1], top, Math.max(0, top - rise - drop), Math.max(0, top - drop));
+            else prism(flip(pts), Math.max(0, top - rise - drop), top, CONCRETE);
+          } else if (kind === "solid") {
             prism(flip(pts), 0, top - 4, WOOD_DARK);
             prism(flip(pts), top - 4, top, WOOD);
-          }
+          } else prism(flip(pts), top - 5, top, WOOD);
         };
         /** Wange: hochkant stehende Bohle zwischen zwei Punkten, unter den Trittstufen */
-        const stringer = (a: [number, number, number], b: [number, number, number]) => {
-          if (!f.open) return;
+        const stringer = (a: [number, number, number], b: [number, number, number], inner = false) => {
+          if (kind !== "stringer" && !(harp && !inner)) return;
           const from = new THREE.Vector3(a[0] * mx * M, (a[2] - 16) * M, a[1] * M);
           const to = new THREE.Vector3(b[0] * mx * M, (b[2] - 16) * M, b[1] * M);
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(from.distanceTo(to) + 0.08, 0.24, 0.045), WOOD_DARK);
@@ -636,14 +659,43 @@ export class View3D {
           mesh.rotation.z = Math.asin((to.y - from.y) / (from.distanceTo(to) || 1));
           add(mesh);
         };
+        type P3 = [number, number, number];
+        const post = (x: number, y: number, z0: number, z1: number, radius = 3.5) => cyl(mx * x, y, radius, z0, z1, RAIL);
+        /**
+         * Geländerstück von a nach b (z = Höhe der Stufenkante). Der Handlauf liegt 90 cm darüber,
+         * die Stäbe stehen auf den Stufen (feet, z = Oberkante der Stufe). Bei der Harfentreppe
+         * laufen die Stäbe als Harfe von der Stufe bis zur Decke.
+         */
+        const railing = (a: P3, b: P3, feet: P3[], harpSide = false) => {
+          const dx = b[0] - a[0];
+          const dy = b[1] - a[1];
+          const len2 = dx * dx + dy * dy || 1;
+          const zAt = (x: number, y: number) => a[2] + (b[2] - a[2]) * Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) + 90;
+          beam([mx * a[0], a[1], a[2] + 90], [mx * b[0], b[1], b[2] + 90], 2.4, RAIL);
+          for (const [x, y, z] of feet) {
+            if (z > WALL_H + rise) continue;
+            const zr = zAt(x, y);
+            if (harpSide) beam([mx * x, y, z - 5], [mx * x, y, Math.max(WALL_H, zr)], 0.9, STEEL);
+            else beam([mx * x, y, z], [mx * x, y, zr], 0.8, STEEL);
+          }
+        };
+        const outer = rails === "both";
+        const inner = rails !== "none" || harp;
         let level = 0;
         if (winder) {
           const entry = Math.max(0, f.entry ?? 0);
           const steps = Math.round(entry / 27);
+          const feetIn: P3[] = [];
+          const feetOut: P3[] = [];
           // Gerade Antrittsstufen laufen von außen auf den Pfosten zu
           for (let i = 0; i < steps; i++) {
-            const x1 = r + entry - (i * entry) / steps;
-            step(rect(x1 - entry / steps, base, x1, b), ++level);
+            const d = entry / steps;
+            const x1 = r + entry - i * d;
+            step(rect(x1 - d, base, x1, b), ++level, [[[x1, base], [x1, b]], [[x1 - d, base], [x1 - d, b]]]);
+            for (const q of [0.25, 0.75]) {
+              feetIn.push([x1 - q * d, base + 2, level * rise]);
+              feetOut.push([x1 - q * d, b - 2, level * rise]);
+            }
           }
           // Wendelstufen fächern um den Pfosten
           const side = b - base;
@@ -658,10 +710,14 @@ export class View3D {
           // Wangen: am Antritt vorn und hinten, im Wendelbereich außen herum
           if (steps) {
             stringer([r + entry, b - 2, 0], [r, b - 2, steps * rise]);
-            stringer([r + entry, base + 2, 0], [r, base + 2, steps * rise]);
+            stringer([r + entry, base + 2, 0], [r, base + 2, steps * rise], true);
           }
           stringer([r, b - 2, steps * rise], [l + 2, b - 2, (steps + 2.5) * rise]);
           stringer([l + 2, b - 2, (steps + 2.5) * rise], [l + 2, base, (steps + 5) * rise]);
+          // Lage auf dem Außenrand: erst die Antrittskante entlang, dann die Außenseite hoch
+          const along = (p: [number, number]) => (Math.abs(p[1] - b) < 0.01 ? r - p[0] : w + (b - p[1]));
+          const at = (d: number): [number, number] => (d <= w ? [r - d, b - 2] : [l + 2, b - (d - w)]);
+          const fanFeet: [number, number][] = [];
           for (let i = 0; i < fans; i++) {
             const p0 = hit((i * 90) / fans);
             const p1 = hit(((i + 1) * 90) / fans);
@@ -670,37 +726,52 @@ export class View3D {
             if (Math.abs(p0[1] - b) < 0.01 && Math.abs(p1[0] - l) < 0.01 && Math.abs(p1[1] - b) > 0.01) pts.push([l, b]);
             pts.push(p1);
             step(pts, ++level);
+            const d0 = along(p0);
+            const d1 = along(p1);
+            for (const q of [0.3, 0.7]) fanFeet.push([d0 + (d1 - d0) * q, level * rise]);
           }
-          cyl(mx * (r + (steps ? entry : 0)), base, 4.5, 0, (steps ? 0 : level) * rise + 105, WOOD_DARK);
-          if (steps) {
-            cyl(mx * r, base, 4.5, 0, (steps + 2) * rise + 100, WOOD_DARK);
-            beam([mx * (r + entry), base, 95], [mx * r, base, steps * rise + 95], 2.4, WOOD_DARK);
+          const zStart = (steps + 1) * rise;
+          const zEnd = (steps + fans + 1) * rise;
+          // Mittelpfosten der Wendelung, bei der Harfe bis zur Decke
+          if (inner) post(r, base, 0, harp ? Math.max(WALL_H, zEnd + 95) : zEnd + 95, 4.5);
+          if (steps && inner) {
+            post(r + entry, base, 0, rise + 95);
+            railing([r + entry, base, rise], [r, base, zStart], feetIn, harp);
+          }
+          if (outer) {
+            const zCorner = zStart + (zEnd - zStart) * (w / (w + side));
+            post(r + (steps ? entry : 0), b, 0, rise + 95);
+            if (steps) railing([r + entry, b, rise], [r, b, zStart], feetOut);
+            const foot = (d: number, z: number): P3 => [...at(d), z];
+            railing([r, b, zStart], [l, b, zCorner], fanFeet.filter(([d]) => d <= w).map(([d, z]) => foot(d, z)));
+            railing([l, b, zCorner], [l, base, zEnd], fanFeet.filter(([d]) => d > w).map(([d, z]) => foot(d, z)));
+            post(l, b, Math.max(0, zCorner - rise - 30), zCorner + 95);
+            if (steps) post(r, b, Math.max(0, zStart - rise - 30), zStart + 95);
           }
         } else {
-          cyl(r, b, 4.5, 0, 105, WOOD_DARK);
+          if (inner) post(r, b, 0, rise + 95, 4.5);
+          if (outer) post(l, b, 0, rise + 95, 4.5);
         }
         const first = level;
         let last = level;
         for (let i = 0; i < count && (level + 1) * rise <= WALL_H + rise; i++) {
-          step(rect(l, base - (i + 1) * tread, r, base - i * tread), ++level);
+          const y0 = base - i * tread;
+          step(rect(l, y0 - tread, r, y0), ++level, [[[l, y0], [r, y0]], [[l, y0 - tread], [r, y0 - tread]]]);
           last = level;
         }
-        // Handlauf mit Stäben an der Pfostenseite
         const flight = last - first;
         if (flight > 0) {
           const y0 = base;
           const y1 = base - flight * tread;
-          const z0 = first * rise + 95;
-          const z1 = last * rise + 95;
-          beam([mx * r, y0, z0], [mx * r, y1, z1], 2.4, WOOD_DARK);
           stringer([l + 2, y0, first * rise], [l + 2, y1, last * rise]);
-          stringer([r - 2, y0, first * rise], [r - 2, y1, last * rise]);
-          for (let i = 1; i <= flight; i++) {
-            const y = base - (i - 0.5) * tread;
-            const zt = (first + i) * rise;
-            beam([mx * r, y, zt], [mx * r, y, zt + 95 - rise / 2], 0.9, STEEL);
+          stringer([r - 2, y0, first * rise], [r - 2, y1, last * rise], true);
+          for (const [x, on, harpSide] of [[r, inner, harp], [l, outer, false]] as [number, boolean, boolean][]) {
+            if (!on) continue;
+            const feet: P3[] = [];
+            for (let i = 1; i <= flight; i++) for (const q of [0.25, 0.75]) feet.push([x + (x > 0 ? -2 : 2), base - (i - 1 + q) * tread, (first + i) * rise]);
+            railing([x, y0, (first + 1) * rise], [x, y1, (last + 1) * rise], feet, harpSide);
+            post(x, y1, last * rise, (last + 1) * rise + 95);
           }
-          cyl(mx * r, y1, 3.5, last * rise, z1 + 8, WOOD_DARK);
         }
         break;
       }
