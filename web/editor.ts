@@ -256,6 +256,11 @@ export class Editor {
     };
     el<HTMLInputElement>("p-title").addEventListener("input", (e) => edit((plan) => (plan.title = (e.target as HTMLInputElement).value)));
     el<HTMLInputElement>("p-note").addEventListener("input", (e) => edit((plan) => (plan.note = (e.target as HTMLInputElement).value)));
+    el<HTMLInputElement>("p-north").addEventListener("input", (e) => this.setNorth((e.target as HTMLInputElement).value));
+    el<HTMLInputElement>("p-northshow").addEventListener("change", (e) => {
+      const show = (e.target as HTMLInputElement).checked;
+      edit((plan) => (plan.compass = { north: plan.compass?.north ?? 0, show }));
+    });
     el<HTMLInputElement>("t-text").addEventListener("input", (e) => {
       const value = (e.target as HTMLInputElement).value;
       const sel = this.selected;
@@ -497,6 +502,16 @@ export class Editor {
   }
 
   /** Der Plan im aktuellen Bearbeitungsstand */
+  /** Setzt die Himmelsrichtung: Grad von Norden im Plan, leer entfernt die Angabe */
+  setNorth(value: string) {
+    if (!this.plan) return;
+    this.remember();
+    const north = ((Math.round(Number(value)) % 360) + 360) % 360;
+    if (value.trim() === "" || !Number.isFinite(north)) delete this.plan.compass;
+    else this.plan.compass = { north, show: this.plan.compass?.show ?? true };
+    this.render();
+  }
+
   currentPlan(): FloorPlan | undefined {
     return this.plan;
   }
@@ -616,6 +631,8 @@ export class Editor {
       if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
       if (freeText && active !== byId("t-color")) byId("t-color").value = /^#[0-9a-f]{6}$/i.test(freeText.color) ? freeText.color : "#3a3a3a";
       if (active !== byId("p-title")) byId("p-title").value = this.plan.title;
+      if (active !== byId("p-north")) byId("p-north").value = this.plan.compass ? String(this.plan.compass.north) : "";
+      (byId("p-northshow") as HTMLInputElement).checked = !!this.plan.compass?.show;
       if (active !== byId("p-note")) byId("p-note").value = this.plan.note ?? "Exposéplan, nicht maßstäblich";
       // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
       const section = document.getElementById("selsection");

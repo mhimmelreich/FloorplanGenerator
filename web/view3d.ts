@@ -47,6 +47,27 @@ const SOIL = mat(0x4a3a2c);
 const WALL = mat(0xe9e6e1);
 const WALL_TOP = mat(0xa39b9c);
 
+// Standort für den Sonnenlauf: Hochtaunuskreis
+const LAT = 50.22;
+const LON = 8.62;
+
+/** Sonnenstand: Höhe über dem Horizont und Richtung von Norden im Uhrzeigersinn, beides im Bogenmaß */
+export function sunPosition(date: Date, lat = LAT, lon = LON) {
+  const rad = Math.PI / 180;
+  const d = date.getTime() / 86400000 - 0.5 + 2440588 - 2451545;
+  const m = rad * (357.5291 + 0.98560028 * d);
+  const c = rad * (1.9148 * Math.sin(m) + 0.02 * Math.sin(2 * m) + 0.0003 * Math.sin(3 * m));
+  const l = m + c + rad * 102.9372 + Math.PI;
+  const e = rad * 23.4397;
+  const dec = Math.asin(Math.sin(e) * Math.sin(l));
+  const ra = Math.atan2(Math.sin(l) * Math.cos(e), Math.cos(l));
+  const phi = rad * lat;
+  const h = rad * (280.16 + 360.9856235 * d) + rad * lon - ra;
+  const altitude = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(h));
+  const azimuth = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi)) + Math.PI;
+  return { altitude, azimuth: ((azimuth % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) };
+}
+
 /** 3D-Ansicht des Grundrisses: Wände, Öffnungen, Böden und einfache Möbelkörper. */
 export class View3D {
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -56,6 +77,13 @@ export class View3D {
   private model?: THREE.Group;
   private frame = 0;
   private running = false;
+  private readonly sky = new THREE.HemisphereLight(0xffffff, 0xb9b3a8, 1.5);
+  private sun?: THREE.DirectionalLight;
+  private ceiling?: THREE.Group;
+  private center = new THREE.Vector3();
+  private size = 10;
+  private north = 0;
+  private sunDate?: Date;
 
   constructor(private readonly container: HTMLElement) {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -66,7 +94,7 @@ export class View3D {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b3a8, 1.5));
+    this.scene.add(this.sky);
     new ResizeObserver(() => this.resize()).observe(container);
   }
 
@@ -161,26 +189,85 @@ export class View3D {
 
     for (const f of plan.furniture) this.furniture(f, model);
 
+    // Unsichtbare Decke über allen Innenräumen: Sie ist nur für den Schattenwurf da, damit beim
+    // Sonnenlauf Licht allein durch Fenster und Türen fällt, als wäre die Wohnung geschlossen.
+    const ceiling = new THREE.Group();
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    for (const room of plan.rooms) {
+      if (room.polygon.length < 3 || room.type === "balcony") continue;
+      const shape = new THREE.Shape(room.polygon.map((p) => new THREE.Vector2(p.x * M, p.y * M)));
+      const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false });
+      geometry.rotateX(Math.PI / 2);
+      const slab = new THREE.Mesh(geometry, unseen);
+      slab.position.y = WALL_H * M + 0.03;
+      slab.castShadow = true;
+      ceiling.add(slab);
+    }
+    model.add(ceiling);
+    this.ceiling = ceiling;
+
     // Sonne mit Schatten, auf die Größe des Plans abgestimmt
     const size = Math.max(maxX - minX, maxY - minY) * M;
     const center = new THREE.Vector3(((minX + maxX) / 2) * M, 0, ((minY + maxY) / 2) * M);
     const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
-    sun.position.copy(center).add(new THREE.Vector3(-size * 0.5, size * 1.1, size * 0.6));
     sun.target.position.copy(center);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     const cam = sun.shadow.camera;
     cam.left = cam.bottom = -size;
     cam.right = cam.top = size;
-    cam.far = size * 4;
+    cam.far = size * 5;
     sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.02;
     model.add(sun, sun.target);
+    this.sun = sun;
+    this.center = center;
+    this.size = size;
+    this.north = plan.compass?.north ?? 0;
+    this.applySun();
 
     this.controls.target.copy(center);
     this.camera.position.copy(center).add(new THREE.Vector3(size * 0.08, size * 1.05, size * 0.6));
     this.controls.minDistance = 1;
     this.controls.maxDistance = size * 4;
     this.controls.update();
+  }
+
+  /** Schaltet den Sonnenlauf ein (mit Zeitpunkt) oder aus. Liefert den Sonnenstand zurück. */
+  setSun(date: Date | undefined) {
+    this.sunDate = date;
+    return this.applySun();
+  }
+
+  private applySun() {
+    const sun = this.sun;
+    if (!sun || !this.ceiling) return undefined;
+    const date = this.sunDate;
+    this.ceiling.visible = !!date;
+    if (!date) {
+      // Ohne Sonnenlauf: festes Licht von schräg oben, die offene Wohnung bleibt hell
+      sun.position.copy(this.center).add(new THREE.Vector3(-this.size * 0.5, this.size * 1.1, this.size * 0.6));
+      sun.intensity = 2.2;
+      sun.color.set(0xfff4e0);
+      this.sky.intensity = 1.5;
+      return undefined;
+    }
+    const pos = sunPosition(date);
+    // Im Plan zeigt Norden um den Winkel north gedreht von oben weg; oben ist in der Szene -z
+    const n = (this.north * Math.PI) / 180;
+    const a = pos.azimuth;
+    const hx = Math.sin(n) * Math.cos(a) + Math.cos(n) * Math.sin(a);
+    const hz = -Math.cos(n) * Math.cos(a) + Math.sin(n) * Math.sin(a);
+    const alt = Math.max(pos.altitude, 0.01);
+    const dir = new THREE.Vector3(hx * Math.cos(alt), Math.sin(alt), hz * Math.cos(alt));
+    sun.position.copy(this.center).addScaledVector(dir, this.size * 2.5);
+    // Kurz über dem Horizont wird das Licht schwächer und wärmer, nachts ist es aus
+    const day = Math.min(1, Math.max(0, pos.altitude / 0.12));
+    const high = Math.min(1, Math.max(0, pos.altitude / 0.5));
+    sun.intensity = 3.4 * day;
+    sun.color.setRGB(1, 0.8 + 0.16 * high, 0.6 + 0.3 * high);
+    this.sky.intensity = 0.75 + 0.55 * day;
+    return pos;
   }
 
   /** Ein Möbel aus mehreren Körpern. Lokal liegt die Wandseite bei -z (im Plan oben), die Front bei +z. */

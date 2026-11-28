@@ -157,6 +157,8 @@ export const FloorPlan = z.object({
   texts: z
     .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), style: TextStyle.optional() }))
     .optional(),
+  /** Nur im Editor: Himmelsrichtung. north = Richtung von Norden im Plan in Grad, 0 = oben, im Uhrzeigersinn */
+  compass: z.object({ north: z.number(), show: z.boolean() }).optional(),
   /** Nur im Editor: optionaler Banner */
   banner: Banner.optional(),
   title: z.string().describe("Überschrift, z. B. 'Erdgeschoss'. Leer, wenn unbekannt."),
@@ -233,5 +235,5 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true }).extend({
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true, compass: true }).extend({
   rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true })) });

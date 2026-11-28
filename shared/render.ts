@@ -672,6 +672,21 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end" data-edit="note">${esc(note)}</text>`,
     );
   }
+  // Nordpfeil unten links
+  if (plan.compass?.show) {
+    const cx = vx + u * 4.6;
+    const cy = vy + pageH - u * 5.6;
+    const r = u * 1.9;
+    out.push(
+      `<g transform="translate(${n(cx)} ${n(cy)}) rotate(${n(plan.compass.north)})" data-compass="1">` +
+        `<circle r="${n(r)}" fill="#fff" stroke="#3a3a3a" stroke-width="${n(u * 0.12)}"/>` +
+        `<path d="M0 ${n(-r * 0.82)}L${n(r * 0.42)} ${n(r * 0.55)}L0 ${n(r * 0.25)}Z" fill="#3a3a3a"/>` +
+        `<path d="M0 ${n(-r * 0.82)}L${n(-r * 0.42)} ${n(r * 0.55)}L0 ${n(r * 0.25)}Z" fill="#fff" stroke="#3a3a3a" stroke-width="${n(u * 0.08)}" stroke-linejoin="round"/>` +
+        `</g>` +
+        // Das N steht aufrecht vor der Pfeilspitze
+        `<text x="${n(cx + Math.sin((plan.compass.north * Math.PI) / 180) * r * 1.5)}" y="${n(cy - Math.cos((plan.compass.north * Math.PI) / 180) * r * 1.5 + u * 0.45)}" font-size="${n(u * 1.25)}" font-weight="700" fill="#3a3a3a" text-anchor="middle">N</text>`,
+    );
+  }
   // Frei platzierte Texte
   (plan.texts ?? []).forEach((t, i) => {
     const picked = options.selected?.kind === "text" && options.selected.index === i;

@@ -150,6 +150,11 @@
           <label class="field stack">Titel <input id="p-title" type="text" class="wide" /></label>
           <label class="field stack">Hinweis <input id="p-note" type="text" class="wide" /></label>
           <label class="check"><input id="dimensions" type="checkbox" /> Bemaßung anzeigen <span class="info" tabindex="0" data-tip="Maßketten oben und links und die Fläche unter jedem Raumnamen. Erscheint auch in SVG und PNG.">i</span></label>
+          <div class="northrow">
+            <label class="field">Norden <input id="p-north" type="number" min="0" max="359" step="5" placeholder="–" class="narrow" /> °</label>
+            <span class="info" tabindex="0" data-tip="Richtung, in der Norden auf dem Plan liegt: 0 = oben, 90 = rechts, 180 = unten, 270 = links. Wird für den Sonnenlauf in der 3D-Ansicht gebraucht.">i</span>
+            <label class="check"><input id="p-northshow" type="checkbox" /> Pfeil zeigen</label>
+          </div>
           <div id="tracecontrols" class="toolbar" hidden>
             <label class="slider">Pauspapier <span class="info" tabindex="0" data-tip="Der Regler blendet den Originalplan über dem Ergebnis ein. Sitzt er nicht genau, mit „Aufbügeln“ markante Ecken auf dieselbe Ecke im Ergebnis ziehen und dann fixieren.">i</span>
               <input id="trace-opacity" type="range" min="0" max="100" value="0" />
@@ -204,8 +209,16 @@
         </div>
       </section>
       <section id="view3d" class="card view3d" hidden>
+        <div class="sunbar">
+          <label class="check"><input id="sun-on" type="checkbox" /> Sonnenlauf</label>
+          <span class="info" tabindex="0" data-tip="Zeigt, wohin die Sonne zu Datum und Uhrzeit in die Wohnung scheint. Gerechnet wird mit geschlossener Decke und geschlossenem Boden: Licht fällt nur durch Fenster und Türen. Standort ist der Hochtaunuskreis. Ziehen dreht die Ansicht, Mausrad zoomt, rechte Maustaste verschiebt.">i</span>
+          <label class="field">Norden <input id="sun-north" type="number" min="0" max="359" step="5" placeholder="–" class="narrow" /> °</label>
+          <label class="field">Datum <input id="sun-date" type="date" /></label>
+          <label class="field sun-time">Uhrzeit <input id="sun-time" type="range" min="240" max="1320" step="5" value="720" /> <output id="sun-clock">12:00</output></label>
+          <button id="sun-play" class="secondary" type="button">Tag abspielen</button>
+          <span id="sun-info" class="minihint"></span>
+        </div>
         <div id="stage3d" class="stage3d"></div>
-        <p class="minihint">Ziehen dreht die Ansicht, Mausrad zoomt, rechte Maustaste verschiebt. Die Ansicht zeigt immer den aktuellen Stand des Ergebnisses.</p>
       </section>
     </main>
     <script type="module" src="./main.ts"></script>

@@ -92,7 +92,7 @@ body.wide #result { margin-bottom: 0; padding: 12px; }
 .history .what { flex: 1; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history .badge { flex: 0 0 auto; font-size: 12px; background: #e6eef5; color: var(--accent); border-radius: 10px; padding: 1px 8px; }
 .view3d { padding: 12px; margin-bottom: 0; }
-.stage3d { height: calc(100vh - 110px); min-height: 360px; border: 1px solid var(--line); }
+.stage3d { height: calc(100vh - 128px); min-height: 360px; border: 1px solid var(--line); }
 .stage3d canvas { display: block; }
 .field select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; max-width: 170px; }
 #bannerpanel { flex-direction: column; align-items: stretch; }
@@ -142,3 +142,15 @@ body.wide #result { margin-bottom: 0; padding: 12px; }
 .account-menu button.secondary { width: 100%; padding: 7px 12px; }
 .account-menu .hint { margin: 8px 0; min-height: 4px; }
 .account-menu .passkey { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 8px; }
+
+.sunbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; font-size: 14px; }
+.sunbar .field, .sunbar .check { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.sunbar button { padding: 5px 12px; font-size: 14px; }
+.sunbar .sun-time input { width: 220px; }
+.sunbar output { font-variant-numeric: tabular-nums; min-width: 42px; }
+.sunbar .minihint { flex: 1 1 200px; }
+input.narrow { width: 62px; }
+.northrow { display: flex; align-items: center; gap: 6px; margin: 6px 0 10px; font-size: 14px; white-space: nowrap; }
+.northrow .field, .northrow .check { margin: 0; display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+.northrow .check { margin-left: auto; }
+.northrow input.narrow { width: 58px; flex: 0 0 auto; }

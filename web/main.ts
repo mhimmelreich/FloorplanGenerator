@@ -79,8 +79,77 @@ function updateView() {
   }
   if (showResult) editor.refresh();
   if (show3d) void open3d();
-  else view3d?.stop();
+  else {
+    view3d?.stop();
+    stopSunPlay();
+  }
 }
+
+// Sonnenlauf in der 3D-Ansicht
+const sunOn = $("sun-on") as HTMLInputElement;
+const sunNorth = $("sun-north") as HTMLInputElement;
+const sunDate = $("sun-date") as HTMLInputElement;
+const sunTime = $("sun-time") as HTMLInputElement;
+const sunPlay = $("sun-play") as HTMLButtonElement;
+let sunTimer = 0;
+{
+  const now = new Date();
+  sunDate.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function stopSunPlay() {
+  clearInterval(sunTimer);
+  sunTimer = 0;
+  sunPlay.textContent = "Tag abspielen";
+}
+
+function updateSun() {
+  const plan = editor.currentPlan();
+  if (document.activeElement !== sunNorth) sunNorth.value = plan?.compass ? String(plan.compass.north) : "";
+  const minutes = Number(sunTime.value);
+  $("sun-clock").textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  for (const el of [sunDate, sunTime, sunPlay]) el.disabled = !sunOn.checked;
+  const info = $("sun-info");
+  if (!sunOn.checked) {
+    view3d?.setSun(undefined);
+    info.textContent = "";
+    return;
+  }
+  const [y, m, d] = (sunDate.value || "2026-06-21").split("-").map(Number);
+  // Die Uhrzeit gilt am Standort (deutsche Zeit, mit Sommerzeit), egal wo der Browser läuft
+  const guess = Date.UTC(y, m - 1, d, 0, minutes);
+  const wall = new Date(new Date(guess).toLocaleString("en-US", { timeZone: "Europe/Berlin" }) + " UTC").getTime();
+  const pos = view3d?.setSun(new Date(guess - (wall - guess)));
+  if (!pos) return;
+  const names = ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"];
+  const from = names[Math.round(pos.azimuth / (Math.PI / 4)) % 8];
+  const height = Math.round((pos.altitude * 180) / Math.PI);
+  info.textContent =
+    (height > 0 ? `Sonne aus ${from}, ${height}° über dem Horizont.` : "Die Sonne steht unter dem Horizont.") +
+    (plan?.compass ? "" : " Norden ist noch nicht angegeben, angenommen wird oben.");
+}
+
+for (const el of [sunOn, sunDate, sunTime]) el.addEventListener("input", updateSun);
+sunNorth.addEventListener("input", () => {
+  editor.setNorth(sunNorth.value);
+  const plan = editor.currentPlan();
+  if (plan && view3d) {
+    view3d.setPlan(plan);
+    updateSun();
+  }
+});
+sunPlay.addEventListener("click", () => {
+  if (sunTimer) {
+    stopSunPlay();
+    return;
+  }
+  sunPlay.textContent = "Anhalten";
+  sunTimer = window.setInterval(() => {
+    const next = Number(sunTime.value) + 10;
+    sunTime.value = String(next > Number(sunTime.max) ? Number(sunTime.min) : next);
+    updateSun();
+  }, 120);
+});
 
 /** Lädt die 3D-Ansicht erst bei Bedarf und zeigt den aktuellen Bearbeitungsstand. */
 async function open3d() {
@@ -89,6 +158,7 @@ async function open3d() {
   try {
     view3d ??= new (await import("./view3d.ts")).View3D($("stage3d"));
     view3d.setPlan(plan);
+    updateSun();
     if (tab === "3d") view3d.start();
   } catch (error) {
     console.error(error);
