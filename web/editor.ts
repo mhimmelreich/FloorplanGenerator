@@ -1,4 +1,4 @@
-import type { FloorPlan, FurnitureType, Point } from "../shared/schema.ts";
+import type { FloorKind, FloorPlan, FurnitureType, Point } from "../shared/schema.ts";
 import { DIM_NOTE } from "../shared/schema.ts";
 import { apply, fit, invert, mul, type Mat } from "./warp.ts";
 import {
@@ -285,6 +285,21 @@ export class Editor {
         else if (sel?.kind === "text" && plan.texts?.[sel.index]) plan.texts[sel.index].text = value;
       });
     });
+    const floorEdit = (change: (room: FloorPlan["rooms"][number]) => void) => {
+      const sel = this.selected;
+      if (sel?.kind !== "label") return;
+      edit(() => {
+        const room = this.labelRoom(sel.index);
+        change(room);
+        if (room.floor && !room.floor.kind && (room.floor.opacity ?? 1) >= 1) delete room.floor;
+      });
+    };
+    el<HTMLSelectElement>("f-kind").addEventListener("change", (e) =>
+      floorEdit((room) => (room.floor = { ...room.floor, kind: ((e.target as HTMLSelectElement).value || undefined) as FloorKind | undefined })),
+    );
+    el<HTMLInputElement>("f-clear").addEventListener("input", (e) =>
+      floorEdit((room) => (room.floor = { ...room.floor, opacity: 1 - Number((e.target as HTMLInputElement).value) / 100 })),
+    );
     el<HTMLInputElement>("t-size").addEventListener("change", (e) => {
       const sel = this.selected;
       const value = Math.max(5, Math.min(400, Number((e.target as HTMLInputElement).value) || 30));
@@ -642,6 +657,14 @@ export class Editor {
         const key = button.dataset.style as "bold" | "underline" | "outline";
         button.classList.toggle("active", key === "outline" ? look?.outline !== false : !!look?.[key]);
       }
+      byId("flooroptions").hidden = kind !== "label";
+      if (kind === "label") {
+        const floor = this.labelRoom(this.selected!.index).floor;
+        const clear = Math.round((1 - (floor?.opacity ?? 1)) * 100);
+        if (active !== byId("f-kind")) byId("f-kind").value = floor?.kind ?? "";
+        if (active !== byId("f-clear")) byId("f-clear").value = String(clear);
+        byId("f-clear-value").textContent = `${clear} %`;
+      }
       const freeText = kind === "text" ? this.plan.texts?.[this.selected!.index] : undefined;
       if (textKind && active !== byId("t-text")) byId("t-text").value = freeText?.text ?? (kind === "label" ? this.labelRoom(this.selected!.index).name : "");
       if (freeText && active !== byId("t-size")) byId("t-size").value = String(Math.round(freeText.size));
@@ -651,7 +674,7 @@ export class Editor {
       (byId("p-northshow") as HTMLInputElement).checked = !!this.plan.compass?.show;
       document.getElementById("p-dimnote-field")!.hidden = !this.ui.dimensions.checked;
       if (active !== byId("p-dimnote")) byId("p-dimnote").value = this.plan.dimNote?.text ?? DIM_NOTE;
-      if (active !== byId("p-note")) byId("p-note").value = this.plan.note ?? "Exposéplan, nicht maßstäblich";
+      if (active !== byId("p-note")) byId("p-note").value = this.plan.note ?? "Plan, nicht maßstäblich";
       // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
       const section = document.getElementById("selsection");
       if (section) {
@@ -665,7 +688,7 @@ export class Editor {
               : kind === "wall"
                 ? ["Mauer", "Ziehen verschiebt die Mauer, die Dicke steht oben unter Werkzeug. Entf löscht sie."]
                 : kind === "label"
-                  ? ["Raumname", "Ziehen verschiebt den Raumnamen, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld."]
+                  ? ["Raum", "Ziehen verschiebt den Raumnamen, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld. Darunter stehen Bodenbelag und Transparenz des Raums."]
                   : kind === "edge"
                     ? ["Wand", "Quer zur Wand ziehen verschiebt sie, die angrenzenden Räume wachsen oder schrumpfen mit. Sie rastet in die Flucht anderer Wände ein, so verschwindet ein Versatz. Alt hält das Einrasten an. Türen und Fenster der Wand wandern mit."]
                   : kind === "dimnote"

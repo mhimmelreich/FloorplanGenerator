@@ -138,6 +138,23 @@
             <label id="t-style" class="field">Größe <input id="t-size" type="number" min="5" max="400" step="1" /> cm
               <input id="t-color" type="color" title="Farbe" /></label>
           </div>
+          <div id="flooroptions" class="toolbar sub" hidden>
+            <label class="field">Bodenbelag <span class="info" tabindex="0" data-tip="Belag dieses Raums. „Nach Raumart“ nimmt Fliesen für Küche und Bad und sonst einen ruhigen Boden. An Türen läuft der Belag bis zur Flucht des Türanschlags. Die Transparenz hellt den Belag auf, damit er zum Blatt passt.">i</span>
+              <select id="f-kind">
+                <option value="">Nach Raumart</option>
+                <option value="plain">Ohne Muster</option>
+                <option value="strip">Parkett, Schiffsboden</option>
+                <option value="herringbone">Parkett, Fischgrät</option>
+                <option value="cube">Parkett, Würfel</option>
+                <option value="planks">Landhausdielen</option>
+                <option value="tiles">Fliesen</option>
+                <option value="tiles_diagonal">Fliesen, diagonal</option>
+                <option value="slabs">Steinplatten</option>
+                <option value="carpet">Teppich</option>
+              </select>
+            </label>
+            <label class="field">Transparenz <input id="f-clear" type="range" min="0" max="90" step="5" /> <span id="f-clear-value" class="seglabel"></span></label>
+          </div>
           <div id="dooroptions" class="toolbar sub" hidden>
             <label class="field">Breite <input id="d-w" type="number" min="40" max="400" step="0.5" /> cm</label>
           </div>

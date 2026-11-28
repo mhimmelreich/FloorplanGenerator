@@ -1,4 +1,4 @@
-import type { Door, FloorPlan, Point, Room, RoomType } from "./schema.ts";
+import type { Door, FloorKind, FloorPlan, Point, Room, RoomType } from "./schema.ts";
 import { DIM_NOTE } from "./schema.ts";
 import { drawFurniture, FURNITURE_DEFS, WALL_COLOR } from "./furniture.ts";
 
@@ -242,34 +242,40 @@ function openingRect(o: Opening, grow = 0): string {
 
 // ---------- Bodenbeläge ----------
 
-const FLOOR: Record<RoomType, string> = {
-  living: "#e9e4db",
-  bedroom: "#e9e4db",
-  kids: "#e9e4db",
-  hallway: "#e9e4db",
-  storage: "#e9e4db",
-  other: "#e9e4db",
-  kitchen: "url(#fp-floor-kitchen)",
-  bath: "url(#fp-floor-bath)",
-  wc: "url(#fp-floor-bath)",
-  balcony: "url(#fp-floor-balcony)",
-};
+/** Belag, der für eine Raumart gilt, solange im Raum nichts gewählt ist */
+const DEFAULT_FLOOR: Partial<Record<RoomType, FloorKind>> = { kitchen: "tiles", bath: "tiles_diagonal", wc: "tiles_diagonal", balcony: "slabs" };
+const PLAIN = "#e9e4db";
+const STONE_FLOORS = new Set<FloorKind>(["tiles", "tiles_diagonal", "slabs"]);
 
-const TEXTURED = new Set<RoomType>(["kitchen", "bath", "wc", "balcony"]);
+export const floorKind = (room: Room): FloorKind => room.floor?.kind ?? DEFAULT_FLOOR[room.type] ?? "plain";
+/** Füllung eines Raumbodens als SVG-Attribute */
+function floorFill(room: Room | undefined): string {
+  const kind = room ? floorKind(room) : "plain";
+  const opacity = Math.max(0.05, Math.min(1, room?.floor?.opacity ?? 1));
+  return `fill="${kind === "plain" ? PLAIN : `url(#fp-fl-${kind})`}"${opacity < 1 ? ` fill-opacity="${n(opacity)}"` : ""}`;
+}
 
 const FLOOR_DEFS = `
-<pattern id="fp-floor-bath" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<pattern id="fp-fl-tiles_diagonal" width="56" height="56" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
   <rect width="56" height="56" fill="#f1f0ed"/>
   <path d="M0 0H56M0 0V56" stroke="#bdbab4" stroke-width="1.4" fill="none"/>
 </pattern>
-<pattern id="fp-floor-kitchen" width="60" height="60" patternUnits="userSpaceOnUse">
+<pattern id="fp-fl-tiles" width="60" height="60" patternUnits="userSpaceOnUse">
   <rect width="60" height="60" fill="#e2e1dd"/>
   <path d="M0 0H60M0 0V60" stroke="#b9b6b0" stroke-width="1.4" fill="none"/>
 </pattern>
-<pattern id="fp-floor-balcony" width="90" height="90" patternUnits="userSpaceOnUse">
+<pattern id="fp-fl-slabs" width="90" height="90" patternUnits="userSpaceOnUse">
   <rect width="90" height="90" fill="#b8b9ba"/>
   <path d="M0 0H90M0 0V90" stroke="#9c9d9e" stroke-width="1.4" fill="none"/>
 </pattern>
+<pattern id="fp-fl-carpet" width="6" height="6" patternUnits="userSpaceOnUse">
+  <rect width="6" height="6" fill="#d8d3ca"/>
+  <path d="M1 1h1M4 4h1" stroke="#c6c0b5" stroke-width="1" fill="none"/>
+</pattern>
+<pattern id="fp-fl-strip" width="120" height="21" patternUnits="userSpaceOnUse"><rect width="120" height="21" fill="#e3cba6"/><path d="M0 0H120M0 7H120M0 14H120M0 0V7M40 7V14M80 14V21" stroke="#b6976b" stroke-width="0.9" fill="none"/></pattern>
+<pattern id="fp-fl-planks" width="220" height="36" patternUnits="userSpaceOnUse"><rect width="220" height="36" fill="#e3cba6"/><path d="M0 0H220M0 18H220M0 0V18M110 18V36" stroke="#b6976b" stroke-width="0.9" fill="none"/></pattern>
+<pattern id="fp-fl-herringbone" width="60" height="24" patternUnits="userSpaceOnUse"><rect width="60" height="24" fill="#e3cba6"/><path d="M0 0V24M30 0V24M0 -36L30 -6M30 -6L60 -36M0 -24L30 6M30 6L60 -24M0 -12L30 18M30 18L60 -12M0 0L30 30M30 30L60 0M0 12L30 42M30 42L60 12M0 24L30 54M30 54L60 24" stroke="#b6976b" stroke-width="0.9" fill="none"/></pattern>
+<pattern id="fp-fl-cube" width="60" height="60" patternUnits="userSpaceOnUse"><rect width="60" height="60" fill="#e3cba6"/><path d="M0 0H60M0 0V60M30 0V60M0 30H60M0 6H30M30 36H60M0 12H30M30 42H60M0 18H30M30 48H60M0 24H30M30 54H60M36 0V30M6 30V60M42 0V30M12 30V60M48 0V30M18 30V60M54 0V30M24 30V60" stroke="#b6976b" stroke-width="0.9" fill="none"/></pattern>
 <filter id="fp-grain" x="0" y="0" width="100%" height="100%">
   <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="4" seed="7"/>
   <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 0 0 0 -0.55"/>
@@ -443,7 +449,7 @@ export function liesOnWall(plan: FloorPlan, a: Point, b: Point, wallThickness = 
 
 export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string {
   const t = options.wallThickness ?? 30;
-  const note = plan.note ?? options.note ?? "Exposéplan, nicht maßstäblich";
+  const note = plan.note ?? options.note ?? "Plan, nicht maßstäblich";
   const accent = options.accent ?? "#d5463d";
   const widthPx = options.widthPx ?? 2480;
   const geo = new Geometry(plan, t);
@@ -522,7 +528,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   out.push(
     `<clipPath id="fp-textured">` +
       rooms
-        .filter((r) => TEXTURED.has(r.type))
+        .filter((r) => STONE_FLOORS.has(floorKind(r)))
         .map((r) => `<path d="${pathOf(r.polygon)}"/>`)
         .join("") +
       `</clipPath>`,
@@ -538,26 +544,57 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     const d = pathOf(r.polygon);
     if (r.type === "balcony") {
       out.push(
-        `<path d="${d}" fill="${FLOOR.balcony}" stroke="#f4f4f4" stroke-width="7" stroke-linejoin="miter" filter="url(#fp-shadow-sm)"/>`,
+        `<path d="${d}" ${floorFill(r)} stroke="#f4f4f4" stroke-width="7" stroke-linejoin="miter" filter="url(#fp-shadow-sm)"/>`,
       );
     } else {
-      out.push(`<path d="${d}" fill="${FLOOR[r.type]}"/>`);
+      out.push(`<path d="${d}" ${floorFill(r)}/>`);
     }
   }
   // Steinmaserung auf gefliesten Flächen
   out.push(
     `<g clip-path="url(#fp-textured)"><rect ${page} filter="url(#fp-grain)" opacity="0.32"/></g>`,
   );
-  // Boden in Tür- und Durchgangsöffnungen
-  for (const o of [...doors.map((x) => x.o), ...passages]) {
-    const side = (s: number) =>
-      geo.roomAt({
-        x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 4),
-        y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 4),
-      });
-    const room = side(1) ?? side(-1);
-    const fill = room && !TEXTURED.has(room.type) ? FLOOR[room.type] : FLOOR.hallway;
-    out.push(`<path d="${openingRect(o, 2)}" fill="${fill}"/>`);
+  /** Seite der Wand, auf der das Türblatt aufschlägt (side), und die Außenseite der Tür */
+  const doorSide = (door: Door, o: Opening) => {
+    const probe = (s: number) => ({
+      x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 6),
+      y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 6),
+    });
+    const target = rooms.find((r) => r.id === door.swingInto);
+    let side = 1;
+    if (target) {
+      if (inPolygon(probe(-1), target.polygon)) side = -1;
+      else if (!inPolygon(probe(1), target.polygon)) {
+        side =
+          distToPolygon(probe(1), target.polygon) <= distToPolygon(probe(-1), target.polygon)
+            ? 1
+            : -1;
+      }
+    } else if (!geo.roomAt(probe(1)) && geo.roomAt(probe(-1))) {
+      side = -1;
+    }
+    const outside = -side;
+    if (door.reverse) side = -side;
+    return { side, outside };
+  };
+  // Boden in Tür- und Durchgangsöffnungen: Der Belag läuft bis zur Flucht des Türanschlags,
+  // also von der Seite ohne Türblatt durch die ganze Wand. Offene Durchgänge teilen sich mittig.
+  const sideRoom = (o: Opening, s: number) =>
+    geo.roomAt({ x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 4), y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 4) });
+  const part = (o: Opening, s0: number, s1: number) => {
+    const hl = o.length / 2 + 2;
+    return pathOf(
+      [[-hl, s0], [hl, s0], [hl, s1], [-hl, s1]].map(([u, v]) => ({ x: o.c.x + o.d.x * u + o.nrm.x * v, y: o.c.y + o.d.y * u + o.nrm.y * v })),
+    );
+  };
+  for (const { door, o } of doors) {
+    const leaf = doorSide(door, o).side;
+    const ht = o.thickness / 2 + 2;
+    out.push(`<path d="${part(o, -ht, ht)}" ${floorFill(sideRoom(o, -leaf) ?? sideRoom(o, leaf))}/>`);
+  }
+  for (const o of passages) {
+    const ht = o.thickness / 2 + 2;
+    for (const s of [1, -1]) out.push(`<path d="${part(o, 0, s * ht)}" ${floorFill(sideRoom(o, s) ?? sideRoom(o, -s))}/>`);
   }
 
   // Möbel (Schächte gehören zur Wand und kommen später)
@@ -591,25 +628,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   // Türen
   let entrance: { o: Opening; outside: number } | undefined;
   for (const { door, o } of doors) {
-    const probe = (s: number) => ({
-      x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 6),
-      y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 6),
-    });
-    const target = rooms.find((r) => r.id === door.swingInto);
-    let side = 1;
-    if (target) {
-      if (inPolygon(probe(-1), target.polygon)) side = -1;
-      else if (!inPolygon(probe(1), target.polygon)) {
-        side =
-          distToPolygon(probe(1), target.polygon) <= distToPolygon(probe(-1), target.polygon)
-            ? 1
-            : -1;
-      }
-    } else if (!geo.roomAt(probe(1)) && geo.roomAt(probe(-1))) {
-      side = -1;
-    }
-    const outside = -side;
-    if (door.reverse) side = -side;
+    const { side, outside } = doorSide(door, o);
     // Ausrichtung der Öffnung kann gegenüber a→b gedreht sein: Anschlag über die Nähe bestimmen.
     const end = (s: number) => ({ x: o.c.x + o.d.x * s * (o.length / 2), y: o.c.y + o.d.y * s * (o.length / 2) });
     const hingeRef = door.hinge === "a" ? door.a : door.b;

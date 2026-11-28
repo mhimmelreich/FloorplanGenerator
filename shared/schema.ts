@@ -58,8 +58,14 @@ export const FURNITURE_TYPES = [
 export const TextStyle = z.object({ bold: z.boolean().optional(), underline: z.boolean().optional(), outline: z.boolean().optional() });
 export type TextStyle = z.infer<typeof TextStyle>;
 
+/** Bodenbeläge, die sich je Raum wählen lassen */
+export const FLOOR_KINDS = ["plain", "strip", "planks", "herringbone", "cube", "tiles", "tiles_diagonal", "slabs", "carpet"] as const;
+export type FloorKind = (typeof FLOOR_KINDS)[number];
+
 export const Room = z.object({
   style: TextStyle.optional(),
+  /** Nur im Editor: Bodenbelag und Deckkraft (0 bis 1). Ohne Angabe Belag nach Raumart, voll deckend. */
+  floor: z.object({ kind: z.enum(FLOOR_KINDS).optional(), opacity: z.number().optional() }).optional(),
   id: z.string().describe("Eindeutige Kennung, z. B. 'r1'"),
   name: z.string().describe("Beschriftung wie im Plan, z. B. 'Wohnen', 'Küche', 'Bad'"),
   type: z.enum(ROOM_TYPES),
@@ -274,4 +280,4 @@ export function upgradePlan(raw: unknown): FloorPlan {
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, texts: true, compass: true }).extend({
-  rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });
+  rooms: z.array(Room.omit({ style: true, floor: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });

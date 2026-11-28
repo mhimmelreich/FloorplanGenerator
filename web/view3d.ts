@@ -19,6 +19,18 @@ const FLOOR_COLORS: Record<string, number> = {
   balcony: 0xb4b5b6,
 };
 
+const FLOOR_KIND_COLORS: Record<string, number> = {
+  plain: 0xddd3c3,
+  strip: 0xd6b98a,
+  planks: 0xd6b98a,
+  herringbone: 0xd6b98a,
+  cube: 0xd6b98a,
+  tiles: 0xdcdad5,
+  tiles_diagonal: 0xeeedea,
+  slabs: 0xb4b5b6,
+  carpet: 0xcfc9be,
+};
+
 const mat = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra });
 
@@ -157,7 +169,7 @@ export class View3D {
       const shape = new THREE.Shape(room.polygon.map((p) => new THREE.Vector2(p.x * M, p.y * M)));
       const geometry = new THREE.ShapeGeometry(shape);
       geometry.rotateX(Math.PI / 2);
-      const floor = new THREE.Mesh(geometry, mat(FLOOR_COLORS[room.type] ?? 0xddd3c3, { side: THREE.DoubleSide }));
+      const floor = new THREE.Mesh(geometry, mat((room.floor?.kind && FLOOR_KIND_COLORS[room.floor.kind]) ?? FLOOR_COLORS[room.type] ?? 0xddd3c3, { side: THREE.DoubleSide }));
       floor.position.y = room.type === "balcony" ? -0.02 : 0.005;
       floor.receiveShadow = true;
       model.add(floor);
