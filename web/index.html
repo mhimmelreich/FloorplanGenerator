@@ -7,6 +7,16 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
+    <div id="account" class="account" hidden>
+      <button id="account-toggle" class="secondary" type="button" aria-haspopup="true">Konto</button>
+      <div id="account-menu" class="account-menu" hidden>
+        <h3>Passkeys <span class="info" tabindex="0" data-tip="Mit einem Passkey meldest du dich ohne Passwort an, zum Beispiel per Fingerabdruck, Gesicht oder Geräte-PIN. Richte ihn auf jedem Gerät einmal ein.">i</span></h3>
+        <div id="passkey-list" hidden></div>
+        <button id="passkey-add" class="secondary" type="button">Passkey einrichten</button>
+        <p id="account-status" class="hint"></p>
+        <button id="logout" class="secondary" type="button">Abmelden</button>
+      </div>
+    </div>
     <main>
       <header>
         <h1>Grundriss zu Exposéplan</h1>

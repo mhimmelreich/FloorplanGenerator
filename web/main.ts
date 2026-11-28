@@ -1,3 +1,4 @@
+import { initAccount } from "./account.ts";
 import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { FloorPlan } from "../shared/schema.ts";
@@ -553,8 +554,11 @@ function show(plan: FloorPlan, cost?: Cost, image?: string, saved?: string) {
 async function readJson(response: Response) {
   const body = await response.json().catch(() => undefined);
   if (response.ok && body) return body;
+  if (response.status === 401) {
+    location.assign("/login");
+    throw new Error("Die Anmeldung ist abgelaufen.");
+  }
   if (body?.error) throw new Error(body.error);
-  if (response.status === 401) throw new Error("Die Anmeldung ist abgelaufen. Bitte die Seite neu laden.");
   if (response.status === 413) throw new Error("Das Bild ist zu groß für den Server.");
   if ([502, 503, 504, 520, 521, 522, 523, 524].includes(response.status)) {
     throw new Error(
@@ -774,3 +778,4 @@ for (const type of ["mouseout", "focusout"] as const) {
     if ((event.target as HTMLElement).closest?.(".info")) tip.hidden = true;
   });
 }
+void initAccount();

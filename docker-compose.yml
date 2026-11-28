@@ -11,6 +11,8 @@ services:
       FLOORPLAN_DEBUG_DIR: /data/debug
       # Hochgeladene Schriften und gespeicherte Banner
       FLOORPLAN_ASSETS_DIR: /data/assets
+      # Domain, an die Passkeys gebunden sind
+      PASSKEY_RP_ID: floorplangenerator.himmelreich-solutions.de
     volumes:
       - debug:/data/debug
       - assets:/data/assets

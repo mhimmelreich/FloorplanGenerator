@@ -134,3 +134,11 @@ body.wide #result { margin-bottom: 0; padding: 12px; }
 .sec button.full { width: 100%; margin-bottom: 8px; padding: 7px 8px; font-size: 14px; }
 .sec .field.stack { margin-bottom: 8px; }
 .sec .field.stack span, .sec .field.stack { white-space: nowrap; }
+
+.account { position: fixed; top: 8px; right: 14px; z-index: 30; }
+.account > button { padding: 5px 12px; font-size: 14px; }
+.account-menu { position: absolute; right: 0; top: calc(100% + 6px); width: 270px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12); }
+.account-menu h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.account-menu button.secondary { width: 100%; padding: 7px 12px; }
+.account-menu .hint { margin: 8px 0; min-height: 4px; }
+.account-menu .passkey { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 8px; }
