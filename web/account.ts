@@ -37,6 +37,33 @@ export async function initAccount() {
   const status = box.querySelector<HTMLElement>("#account-status")!;
   add.hidden = !window.PublicKeyCredential;
 
+  const showUser = (user: { name: string; role: string; team: string; admin: boolean; quota: { used: number; limit: number | null } }) => {
+    box.querySelector("#account-who")!.textContent = `${user.name} · ${user.role}, Team ${user.team}`;
+    box.querySelector("#account-quota")!.textContent =
+      user.quota.limit === null ? `${user.quota.used} Pläne in diesem Monat, kein Limit.` : `${user.quota.used} von ${user.quota.limit} Plänen in diesem Monat verbraucht.`;
+    box.querySelector<HTMLElement>("#admin-open")!.hidden = !user.admin;
+  };
+  if (state.user) showUser(state.user);
+  box.querySelector<HTMLElement>("#admin-open")!.addEventListener("click", async () => {
+    menu.hidden = true;
+    (await import("./admin.ts")).openAdmin();
+  });
+  const form = box.querySelector<HTMLFormElement>("#password-form")!;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const current = box.querySelector<HTMLInputElement>("#pw-current")!;
+    const next = box.querySelector<HTMLInputElement>("#pw-next")!;
+    status.classList.remove("error");
+    try {
+      await call("/api/auth/password", "POST", { current: current.value, next: next.value });
+      form.reset();
+      status.textContent = "Passwort geändert.";
+    } catch (error) {
+      status.textContent = (error as Error).message;
+      status.classList.add("error");
+    }
+  });
+
   const refresh = async () => {
     const keys: { id: string; name: string; created: string }[] = await call("/api/auth/passkeys");
     list.replaceChildren(
@@ -63,7 +90,10 @@ export async function initAccount() {
   toggle.addEventListener("click", () => {
     menu.hidden = !menu.hidden;
     status.textContent = "";
-    if (!menu.hidden) void refresh();
+    if (!menu.hidden) {
+      void refresh();
+      void call("/api/auth/state").then((now) => now.user && showUser(now.user));
+    }
   });
   document.addEventListener("pointerdown", (event) => {
     if (!box.contains(event.target as Node)) menu.hidden = true;

@@ -154,3 +154,24 @@ input.narrow { width: 62px; }
 .northrow .field, .northrow .check { margin: 0; display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; }
 .northrow .check { margin-left: auto; }
 .northrow input.narrow { width: 58px; flex: 0 0 auto; }
+
+.account-menu { max-height: calc(100vh - 60px); overflow-y: auto; }
+.account-menu h3 { margin-top: 14px; }
+.account-menu .who { margin: 0 0 2px; font-weight: 600; }
+.account-menu #account-quota { margin: 0 0 10px; }
+.account-menu form { display: grid; gap: 6px; }
+.account-menu form input { padding: 7px 9px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; width: 100%; box-sizing: border-box; }
+.admin { width: min(1000px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: 12px; padding: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); }
+.admin::backdrop { background: rgba(30, 30, 30, 0.35); }
+.admin-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.admin-head .tabs { margin: 0; }
+.admin h4 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.admin-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12.5px; padding: 4px 8px 6px 0; }
+.admin-table td { padding: 5px 8px 5px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+.admin-table input[type="text"], .admin-table input[type="password"], .admin-table input[type="number"], .admin-table select { font: inherit; font-size: 14px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; width: 100%; box-sizing: border-box; min-width: 90px; }
+.admin-table input.narrow2 { max-width: 130px; }
+.admin-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.admin-actions button { padding: 5px 10px; font-size: 13.5px; }
+#admin-status { min-height: 20px; margin: 12px 0 0; }
+#admin-status.error, #account-status.error { color: #a3372f; }

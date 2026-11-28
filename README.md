@@ -45,6 +45,6 @@ npm test
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Schlüssel für die Claude API | keiner |
 | `FLOORPLAN_MODEL` | Modell für die Erkennung | `claude-opus-5-5` |
-| `APP_PASSWORD` | Wenn gesetzt, verlangt die App eine Anmeldung mit diesem Passwort oder einem im Konto-Menü eingerichteten Passkey | keiner |
+| `APP_PASSWORD` | Wenn gesetzt, verlangt die App eine Anmeldung. Beim ersten Start entsteht der Benutzer `admin` mit diesem Passwort; weitere Benutzer, Teams und Rollen legt er in der Verwaltung an | keiner |
 | `FLOORPLAN_DEBUG_DIR` | Ordner, in dem Eingabebild und erkanntes Modell jeder Analyse abgelegt werden | keiner |
 | `PORT` | Port des Servers | `3000` |

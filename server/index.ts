@@ -20,7 +20,7 @@ app.get("/api/status", (_req, res) => {
   res.json({ ready: hasCredentials() });
 });
 
-setupAuth(app);
+const auth = setupAuth(app);
 
 app.get("/api/example", (_req, res) => {
   res.type("json").send(fs.readFileSync(path.join(root, "examples/wohnung-mitte.json")));
@@ -45,6 +45,12 @@ app.post("/api/analyze", async (req, res) => {
   // Die Analyse dauert oft länger als das Zeitlimit vorgeschalteter Proxys (Cloudflare: 100 s).
   // Deshalb läuft sie im Hintergrund, der Browser fragt das Ergebnis über die Auftragsnummer ab.
   const id = crypto.randomUUID();
+  const user = auth.user(res);
+  const refused = auth.begin(user, id);
+  if (refused) {
+    res.status(403).json({ error: refused });
+    return;
+  }
   const job: Job = { status: "running", started: Date.now() };
   jobs.set(id, job);
   console.log(`[${id}] Analyse gestartet`);
@@ -65,11 +71,13 @@ app.post("/api/analyze", async (req, res) => {
       job.status = "done";
       job.plan = plan;
       job.cost = cost;
+      auth.finish(user, id, true, cost.usd);
       console.log(
         `[${id}] fertig nach ${Math.round((Date.now() - job.started) / 1000)} s, ${cost.inputTokens} Eingabe- und ${cost.outputTokens} Ausgabe-Token, ${cost.usd?.toFixed(3) ?? "?"} USD`,
       );
     },
     (error) => {
+      auth.finish(user, id, false);
       job.status = "error";
       job.error =
         error instanceof AnalyzeError

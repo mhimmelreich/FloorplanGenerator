@@ -28,8 +28,10 @@ export const loginPage = `<!doctype html>
 <form id="form" autocomplete="on">
   <h1>FloorplanGenerator</h1>
   <p>Bitte anmelden.</p>
-  <label for="password">Passwort</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required autofocus />
+  <label for="name">Benutzername</label>
+  <input id="name" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus />
+  <label for="password" style="margin-top:12px">Passwort</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required />
   <button id="submit" type="submit">Anmelden</button>
   <div id="passkeybox" hidden>
     <div class="or">oder</div>
@@ -53,7 +55,7 @@ $("form").addEventListener("submit", async (event) => {
   error.textContent = "";
   $("submit").disabled = true;
   try {
-    await post("/api/auth/login", { password: $("password").value });
+    await post("/api/auth/login", { name: $("name").value, password: $("password").value });
     location.replace("/");
   } catch (e) {
     error.textContent = e.message;

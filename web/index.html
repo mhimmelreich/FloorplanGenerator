@@ -10,13 +10,35 @@
     <div id="account" class="account" hidden>
       <button id="account-toggle" class="secondary" type="button" aria-haspopup="true">Konto</button>
       <div id="account-menu" class="account-menu" hidden>
+        <p id="account-who" class="who"></p>
+        <p id="account-quota" class="hint"></p>
+        <button id="admin-open" class="secondary" type="button" hidden>Verwaltung</button>
         <h3>Passkeys <span class="info" tabindex="0" data-tip="Mit einem Passkey meldest du dich ohne Passwort an, zum Beispiel per Fingerabdruck, Gesicht oder Geräte-PIN. Richte ihn auf jedem Gerät einmal ein.">i</span></h3>
         <div id="passkey-list" hidden></div>
         <button id="passkey-add" class="secondary" type="button">Passkey einrichten</button>
+        <h3>Passwort ändern</h3>
+        <form id="password-form">
+          <input id="pw-current" type="password" placeholder="Bisheriges Passwort" autocomplete="current-password" required />
+          <input id="pw-next" type="password" placeholder="Neues Passwort (mind. 8 Zeichen)" autocomplete="new-password" minlength="8" required />
+          <button class="secondary" type="submit">Passwort ändern</button>
+        </form>
         <p id="account-status" class="hint"></p>
         <button id="logout" class="secondary" type="button">Abmelden</button>
       </div>
     </div>
+    <dialog id="admin" class="admin">
+      <div class="admin-head">
+        <nav class="tabs">
+          <button type="button" data-admin="usage">Verbrauch</button>
+          <button type="button" data-admin="users">Benutzer</button>
+          <button type="button" data-admin="teams">Teams</button>
+          <button type="button" data-admin="roles">Rollen</button>
+        </nav>
+        <button id="admin-close" class="secondary" type="button">Schließen</button>
+      </div>
+      <div id="admin-body"></div>
+      <p id="admin-status" class="hint"></p>
+    </dialog>
     <main>
       <header>
         <h1>Grundriss zu Exposéplan</h1>
