@@ -604,6 +604,7 @@ export class Editor {
       this.placeTrace();
     });
     container.addEventListener("pointerdown", (event) => this.down(event));
+    new ResizeObserver(() => this.applyZoom()).observe(container);
     container.addEventListener("pointermove", (event) => this.move(event));
     container.addEventListener("pointerup", () => this.up());
     container.addEventListener("pointercancel", () => this.up());
@@ -1008,13 +1009,32 @@ export class Editor {
   }
 
   /** Zeigt den gewählten Ausschnitt, begrenzt auf die Seite. */
+  /**
+   * Sichtbarer Bereich bei 100 %: das Blatt, mittig erweitert auf das Seitenverhältnis der Arbeitsfläche,
+   * damit die ganze Fläche nutzbar ist. Angaben relativ zur Blattecke.
+   */
+  private extent() {
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+    const aspect = this.fill && cw > 50 && ch > 50 ? cw / ch : this.base.w / this.base.h;
+    const w = Math.max(this.base.w, this.base.h * aspect);
+    const h = Math.max(this.base.h, this.base.w / aspect);
+    return { x: (this.base.w - w) / 2, y: (this.base.h - h) / 2, w, h };
+  }
+
+  /** Füllt die Arbeitsfläche den ganzen verfügbaren Platz (breite Ansicht)? */
+  private get fill() {
+    return getComputedStyle(this.container).getPropertyValue("--fill").trim() === "1";
+  }
+
   private applyZoom() {
     const svg = this.container.querySelector("svg");
     if (!svg) return;
-    const w = this.base.w / this.zoom.k;
-    const h = this.base.h / this.zoom.k;
-    this.zoom.x = Math.min(this.base.w - w, Math.max(0, this.zoom.x));
-    this.zoom.y = Math.min(this.base.h - h, Math.max(0, this.zoom.y));
+    const e = this.extent();
+    const w = e.w / this.zoom.k;
+    const h = e.h / this.zoom.k;
+    this.zoom.x = Math.min(e.x + e.w - w, Math.max(e.x, this.zoom.x));
+    this.zoom.y = Math.min(e.y + e.h - h, Math.max(e.y, this.zoom.y));
     svg.setAttribute("viewBox", `${this.base.x + this.zoom.x} ${this.base.y + this.zoom.y} ${w} ${h}`);
     this.ui.zoomReset.hidden = this.zoom.k <= 1.001;
     this.ui.zoomReset.textContent = `${Math.round(this.zoom.k * 100)} % · Ganze Seite`;
@@ -1034,7 +1054,6 @@ export class Editor {
     return sel.kind === "door" ? this.plan.doors[sel.index] : sel.kind === "window" ? this.plan.windows[sel.index] : undefined;
   }
 
-  /** Griff des ausgewählten Möbels unter dem Zeiger */
   /** Rahmen der Mehrfachauswahl. Sein Winkel bleibt, solange dieselben Möbel gewählt sind. */
   private multiFrame() {
     if (!this.plan || this.multi.length < 2) return undefined;
@@ -1112,6 +1131,7 @@ export class Editor {
     return all.filter((h) => free.has(h.key));
   }
 
+  /** Griff des ausgewählten Möbels unter dem Zeiger */
   private handleAt(p: Point): Handle | undefined {
     if (this.selected?.kind !== "furniture" || !this.plan) return undefined;
     const f = this.multiFrame() ?? this.plan.furniture[this.selected.index];
@@ -1667,7 +1687,7 @@ export class Editor {
 
   private move(event: PointerEvent) {
     if (this.pan) {
-      const scale = this.base.w / this.zoom.k / (this.container.clientWidth || 1);
+      const scale = this.extent().w / this.zoom.k / (this.container.clientWidth || 1);
       this.zoom.x = this.pan.x - (event.clientX - this.pan.cx) * scale;
       this.zoom.y = this.pan.y - (event.clientY - this.pan.cy) * scale;
       this.applyZoom();
@@ -2144,7 +2164,7 @@ export class Editor {
   private addText(at?: Point) {
     if (!this.plan) return;
     this.setTool("select");
-    const view = { x: this.base.x + this.zoom.x, y: this.base.y + this.zoom.y, w: this.base.w / this.zoom.k, h: this.base.h / this.zoom.k };
+    const view = { x: this.base.x + this.zoom.x, y: this.base.y + this.zoom.y, w: this.extent().w / this.zoom.k, h: this.extent().h / this.zoom.k };
     this.remember();
     this.plan.texts = [
       ...(this.plan.texts ?? []),
