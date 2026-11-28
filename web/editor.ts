@@ -402,9 +402,10 @@ export class Editor {
     }
     el("add-text").addEventListener("click", () => this.addText());
     try {
-      for (const id of JSON.parse(localStorage.getItem("pw-folds") ?? "[]")) this.closed.add(String(id));
+      // Ohne gemerkten Zustand sind Lage und Banner zugeklappt, damit das Menü kurz bleibt
+      for (const id of JSON.parse(localStorage.getItem("pw-folds") ?? '["sec-site","sec-banner"]')) this.closed.add(String(id));
     } catch {
-      // ohne Speicher bleiben alle Abschnitte offen
+      this.closed.add("sec-site").add("sec-banner");
     }
     for (const fold of document.querySelectorAll<HTMLElement>(".sec.fold")) {
       fold.querySelector("h3")?.addEventListener("click", (event) => {
@@ -887,14 +888,14 @@ export class Editor {
       if (kind && kind !== "furniture" && byId("pane-edit").hidden) document.querySelector<HTMLButtonElement>('.paneltabs [data-pane="edit"]')?.click();
       const needed = kind === "banner" ? "sec-banner" : "";
       for (const fold of document.querySelectorAll<HTMLElement>(".sec.fold")) {
-        const auto = !!kind && this.tool === "select" && fold.id !== needed;
-        fold.classList.toggle("collapsed", fold.id !== needed && !this.unfolded.has(fold.id) && (auto || this.closed.has(fold.id)));
+        // Abschnitte klappen nur per Klick. Einzige Ausnahme: Der Banner-Abschnitt öffnet sich, wenn der Banner gewählt ist.
+        fold.classList.toggle("collapsed", fold.id !== needed && this.closed.has(fold.id));
       }
       const section = document.getElementById("selsection");
       if (section) {
-        section.hidden = !kind;
+        section.classList.toggle("empty", !kind);
         const [title, help] = !kind
-          ? ["", ""]
+          ? ["", "Klicke im Plan ein Möbel, eine Tür, ein Fenster, eine Mauer, einen Raumnamen oder einen Text an. Hier erscheinen dann genau die Einstellungen dazu. Ein Rechtsklick zeigt die passenden Aktionen."]
           : many
             ? [`${this.multi.length} Möbel`, "Gemeinsam ziehen, am Rahmen skalieren und am runden Griff drehen. „Gruppieren“ hält die Möbel dauerhaft zusammen. Strg+Klick nimmt weitere Möbel dazu oder heraus."]
             : kind === "furniture"
@@ -918,7 +919,8 @@ export class Editor {
                     : kind === "window"
                       ? ["Fenster", "Entlang der Wand oder auf eine andere Wand ziehen. Die Griffe an den Rändern ändern die Breite."]
                       : ["Banner", "Ziehen rastet am Seitenrand ein, mit Strg frei. Texte lassen sich einzeln ziehen. Einstellungen stehen unter Banner."];
-        document.getElementById("sel-title")!.textContent = `Ausgewählt: ${title}`;
+        document.getElementById("sel-title")!.textContent = kind ? `Ausgewählt: ${title}` : "Auswahl";
+        document.getElementById("sel-empty")!.hidden = !!kind;
         document.getElementById("sel-info")!.dataset.tip = help;
       }
       const isStair = !!f?.type.startsWith("stairs");

@@ -304,3 +304,13 @@ body { padding-bottom: 28px; }
 .pick3d .field input { width: 74px; margin-left: auto; }
 .pick3d button { padding: 6px 10px; font-size: 14px; color: #c0392b; }
 .pick3d [hidden] { display: none; }
+
+/* Werkzeugleiste mit Beschriftung unter dem Symbol */
+.toolstrip button { width: 62px; height: 48px; flex-direction: column; gap: 3px; }
+.toolstrip button::after { content: attr(data-label); font-size: 10.5px; line-height: 1; white-space: nowrap; }
+@media (min-width: 900px) {
+  body.wide #result { grid-template-columns: 300px 62px minmax(0, 1fr); }
+}
+#selsection.empty { padding-bottom: 8px; }
+#sel-empty { margin: 0 0 4px; }
+#sel-empty[hidden] { display: none; }

@@ -132,8 +132,9 @@
           <select id="add" class="full" hidden><option value="">Möbel hinzufügen …</option></select>
         </section>
 
-        <section id="selsection" class="sec" hidden>
+        <section id="selsection" class="sec">
           <h3><span id="sel-title">Auswahl</span> <span class="info" tabindex="0" id="sel-info" data-tip="">i</span></h3>
+          <p id="sel-empty" class="minihint">Nichts ausgewählt. Klicke im Plan etwas an.</p>
           <div id="textoptions" class="toolbar sub" hidden>
             <label class="field">Text <input id="t-text" type="text" class="wide" /></label>
             <div id="t-toggles" class="seg">
@@ -309,16 +310,16 @@
         </div>
         </div>
         <div class="toolstrip">
-          <button class="secondary rtool" type="button" data-tool="select">Auswählen (A)</button>
-          <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen (M)</button>
-          <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen (E)</button>
-          <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen (G)</button>
-          <button class="secondary rtool" type="button" data-tool="door-add">Tür einsetzen (D)</button>
-          <button class="secondary rtool" type="button" data-tool="window-add">Fenster einsetzen (F)</button>
+          <button class="secondary rtool" type="button" data-tool="select" data-label="Auswahl">Auswählen (A)</button>
+          <button class="secondary rtool" type="button" data-tool="wall-add" data-label="Mauer +">Mauer einziehen (M)</button>
+          <button class="secondary rtool" type="button" data-tool="wall-remove" data-label="Mauer −">Mauer entfernen (E)</button>
+          <button class="secondary rtool" type="button" data-tool="room-split" data-label="Teilen">Raum teilen (G)</button>
+          <button class="secondary rtool" type="button" data-tool="door-add" data-label="Tür">Tür einsetzen (D)</button>
+          <button class="secondary rtool" type="button" data-tool="window-add" data-label="Fenster">Fenster einsetzen (F)</button>
           <span class="sep"></span>
-          <button id="library-toggle" class="secondary" type="button">Möbelbibliothek (B)</button>
-          <button id="add-text" class="secondary" type="button">Text hinzufügen (T)</button>
-          <button id="clear-swings" class="secondary" type="button">Türbereiche freiräumen: rückt Möbel aus den Schwenkbereichen der Türen</button>
+          <button id="library-toggle" data-label="Möbel" class="secondary" type="button">Möbelbibliothek (B)</button>
+          <button id="add-text" data-label="Text" class="secondary" type="button">Text hinzufügen (T)</button>
+          <button id="clear-swings" data-label="Türen frei" class="secondary" type="button">Türbereiche freiräumen: rückt Möbel aus den Schwenkbereichen der Türen</button>
           <span class="sep"></span>
           <span class="info" tabindex="0" id="tool-info" data-tip="">i</span>
         </div>
