@@ -52,6 +52,10 @@
         <button type="button" data-view="source">Originalplan</button>
         <button type="button" data-view="result">Ergebnis</button>
         <button type="button" data-view="3d">3D</button>
+        <span id="tabtools" class="tabtools" hidden>
+          <button id="e-undo" class="secondary" type="button" title="Letzte Änderung zurücknehmen (Strg+Z)">Rückgängig</button>
+          <button id="save" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
+        </span>
       </nav>
 
       <section id="upload" class="card">
@@ -99,7 +103,6 @@
           <h3>Werkzeug <span class="info" tabindex="0" id="tool-info" data-tip="">i</span></h3>
           <div class="toolbar">
             <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
-            <button id="e-undo" class="secondary" type="button">Rückgängig</button>
             <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
             <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
             <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen</button>
@@ -287,7 +290,6 @@
         <section id="sec-export" class="sec fold">
           <h3>Speichern und Export</h3>
           <div id="savebar" class="toolbar downloads" hidden>
-            <button id="save" class="secondary" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
             <button id="revert" class="secondary" type="button" title="Verwirft den gespeicherten Stand und lädt die ursprüngliche Erkennung">Erkennung wiederherstellen</button>
           </div>
           <div class="toolbar downloads">

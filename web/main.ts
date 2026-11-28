@@ -81,6 +81,7 @@ function updateView() {
     result.hidden = true;
   }
   $("view3d").hidden = !show3d;
+  $("tabtools").hidden = home || !(showResult || show3d);
   document.body.classList.toggle("wide", showResult || show3d);
   const active = home ? "home" : show3d ? "3d" : showResult ? "result" : "source";
   for (const button of tabButtons) {
@@ -616,6 +617,9 @@ let savedId: string | undefined;
 function show(plan: FloorPlan, cost?: Cost, image?: string, saved?: string) {
   savedId = saved;
   $("savebar").hidden = !saved;
+  const save = $<HTMLButtonElement>("save");
+  save.disabled = !saved;
+  save.title = saved ? "Speichert deinen Bearbeitungsstand zu dieser Erkennung" : "Nur für gespeicherte Erkennungen: Das Beispiel lässt sich nicht speichern.";
   editor.setPlan(plan);
   editor.setTrace(image, plan);
   costLine.hidden = !cost;
