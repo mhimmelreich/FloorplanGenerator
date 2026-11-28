@@ -15,6 +15,8 @@ export interface RenderOptions {
   selected?: Selection;
   /** Hilfslinie des Editors beim Ziehen einer Mauer. */
   guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean };
+  /** Griffe der ausgewählten Mauer (Enden und Längsseiten) */
+  wallHandles?: Point[];
   /** Mehrere gemeinsam ausgewählte Möbel (Indizes). Ab zwei werden nur Rahmen gezeigt, keine Griffe. */
   selectedGroup?: number[];
   /** Rahmen der Mehrfachauswahl, an dem die Griffe sitzen */
@@ -350,10 +352,6 @@ export function wallProbe(plan: FloorPlan, wallThickness = 30) {
   const isWall = (p: Point) => geo.isWall(p);
   return {
     isWall,
-    /**
-     * Misst an der angeklickten Stelle Dicke und Richtung der Wand: Die Dicke ist die kürzeste
-     * Strecke quer durch die Wand, die Wand verläuft senkrecht dazu.
-     */
     /** Dicke und Mitte einer Wand, die an der Stelle `p` in Richtung `angle` verläuft. */
     span(p: Point, angle: number): { thickness: number; center: Point } | undefined {
       if (!isWall(p)) return undefined;
@@ -367,6 +365,10 @@ export function wallProbe(plan: FloorPlan, wallThickness = 30) {
       const mid = (lo + hi) / 2;
       return { thickness: Math.round((hi - lo + 0.5) * 2) / 2, center: { x: p.x + d.x * mid, y: p.y + d.y * mid } };
     },
+    /**
+     * Misst an der angeklickten Stelle Dicke und Richtung der Wand: Die Dicke ist die kürzeste
+     * Strecke quer durch die Wand, die Wand verläuft senkrecht dazu.
+     */
     measure(p: Point): { thickness: number; angle: number; center: Point } | undefined {
       if (!isWall(p)) return undefined;
       const extent = (deg: number) => {
@@ -1109,6 +1111,13 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     out.push(
       `<line x1="${n(w.a.x)}" y1="${n(w.a.y)}" x2="${n(w.b.x)}" y2="${n(w.b.y)}" stroke="#2f7fd1" stroke-opacity="0.55" stroke-width="${n(w.thickness + 8)}"/>`,
     );
+    const hu = u / (options.zoom ?? 1);
+    const deg = (Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI;
+    for (const h of options.wallHandles ?? []) {
+      out.push(
+        `<rect x="${n(-hu * 0.4)}" y="${n(-hu * 0.4)}" width="${n(hu * 0.8)}" height="${n(hu * 0.8)}" transform="translate(${n(h.x)} ${n(h.y)}) rotate(${n(deg)})" fill="#fff" stroke="#2f7fd1" stroke-width="${n(hu * 0.16)}"/>`,
+      );
+    }
   } else if (sel?.kind === "label" && rooms[sel.index]) {
     const r = rooms[sel.index];
     const p = inPolygon(r.label, r.polygon) ? r.label : centroid(r.polygon);

@@ -105,6 +105,8 @@ export class Editor {
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
     wallEnd?: Point;
+    /** Gegriffener Griff einer Mauer: Ende (Länge) oder Längsseite (Dicke), mit der Mauer beim Greifen */
+    wallHandle?: { key: "a" | "b" | "l" | "r"; a: Point; b: Point; thickness: number };
     bannerBox?: { x: number; y: number; w: number; h: number };
     edge?: ReturnType<Editor["grabEdge"]>;
     /** Ausgangslage aller gemeinsam gezogenen Möbel */
@@ -793,6 +795,7 @@ export class Editor {
         groupFrame: this.multiFrame(),
         dimensions: this.ui.dimensions.checked,
         guide: this.guide,
+        wallHandles: this.tool === "select" ? this.wallHandles() : undefined,
         zoom: this.zoom.k,
       });
       const full = this.container.querySelector("svg")!.viewBox.baseVal;
@@ -1041,6 +1044,44 @@ export class Editor {
       this.multiRot = 0;
     }
     return groupFrame(this.multi.map((i) => this.plan!.furniture[i]), this.multiRot);
+  }
+
+  private wallFree?: { key: string; free: Set<string> };
+
+  /**
+   * Griffe der ausgewählten Mauer: an den Enden für die Länge, an den Längsseiten für die Dicke.
+   * Eine Seite, die an einer anderen Wand anliegt, bekommt keinen Griff.
+   */
+  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" })[] {
+    const plan = this.plan;
+    const w = this.selected?.kind === "wall" && this.multi.length <= 1 ? plan?.walls[this.selected.index] : undefined;
+    if (!plan || !w) return [];
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+    const d = { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len };
+    const n = { x: -d.y, y: d.x };
+    const half = w.thickness / 2;
+    const at = (along: number, side: number) => ({ x: w.a.x + d.x * along + n.x * side, y: w.a.y + d.y * along + n.y * side });
+    // Welche Seiten frei sind, bleibt während des Ziehens fest
+    const key = `${this.selected!.index}:${JSON.stringify(plan.walls)}:${plan.passages.length}:${plan.rooms.length}`;
+    if (!this.drag && this.wallFree?.key !== key) {
+      const others = wallProbe({ ...plan, walls: plan.walls.filter((o) => o !== w) });
+      const free = new Set<string>();
+      if (!others.isWall(at(-2, 0)) && !others.isWall(at(1, 0))) free.add("a");
+      if (!others.isWall(at(len + 2, 0)) && !others.isWall(at(len - 1, 0))) free.add("b");
+      for (const [name, side] of [["l", -1], ["r", 1]] as const) {
+        const hits = [0.25, 0.5, 0.75].filter((t) => others.isWall(at(len * t, side * (half + 2)))).length;
+        if (hits < 2) free.add(name);
+      }
+      this.wallFree = { key, free };
+    }
+    const free = this.wallFree?.free ?? new Set<string>();
+    const all = [
+      { key: "a" as const, ...at(0, 0) },
+      { key: "b" as const, ...at(len, 0) },
+      { key: "l" as const, ...at(len / 2, -half) },
+      { key: "r" as const, ...at(len / 2, half) },
+    ];
+    return all.filter((h) => free.has(h.key));
   }
 
   private handleAt(p: Point): Handle | undefined {
@@ -1386,6 +1427,12 @@ export class Editor {
         };
         return;
       }
+      const grip = this.wallHandles().find((h) => Math.hypot(p.x - h.x, p.y - h.y) <= (this.unit() / this.zoom.k) * 0.9);
+      if (grip) {
+        const w = this.plan!.walls[this.selected!.index];
+        this.drag = { start: p, origin: { ...w.a }, moved: false, wallHandle: { key: grip.key, a: { ...w.a }, b: { ...w.b }, thickness: w.thickness } };
+        return;
+      }
       const open = this.opening();
       if (open) {
         const reach = (this.unit() / this.zoom.k) * 1.1;
@@ -1672,6 +1719,29 @@ export class Editor {
         open.width = t;
       } else if (open && this.drag.door) {
         this.moveOpening(open, p, this.drag.door);
+      } else if (this.selected.kind === "wall" && this.drag.wallHandle) {
+        const w = this.plan!.walls[this.selected.index];
+        const h = this.drag.wallHandle;
+        const len = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) || 1;
+        const d = { x: (h.b.x - h.a.x) / len, y: (h.b.y - h.a.y) / len };
+        const n = { x: -d.y, y: d.x };
+        if (h.key === "a" || h.key === "b") {
+          // Ende ziehen ändert nur die Länge, die Mauer bleibt in ihrer Flucht
+          const fixed = h.key === "a" ? h.b : h.a;
+          const sign = h.key === "a" ? -1 : 1;
+          const t = Math.max(10, Math.round(((p.x - fixed.x) * d.x + (p.y - fixed.y) * d.y) * sign));
+          w[h.key] = { x: fixed.x + d.x * t * sign, y: fixed.y + d.y * t * sign };
+        } else {
+          // Längsseite ziehen ändert die Dicke, die gegenüberliegende Kante bleibt stehen
+          const sign = h.key === "l" ? -1 : 1;
+          const s = ((p.x - h.a.x) * n.x + (p.y - h.a.y) * n.y) * sign;
+          const thickness = Math.min(80, Math.max(4, Math.round((s + h.thickness / 2) * 2) / 2));
+          const shift = ((thickness - h.thickness) / 2) * sign;
+          w.thickness = thickness;
+          w.a = { x: h.a.x + n.x * shift, y: h.a.y + n.y * shift };
+          w.b = { x: h.b.x + n.x * shift, y: h.b.y + n.y * shift };
+          this.ui.wallThickness.value = String(thickness);
+        }
       } else if (this.selected.kind === "wall" && this.drag.wallEnd) {
         const w = this.plan!.walls[this.selected.index];
         w.a = { x: this.drag.origin.x + dx, y: this.drag.origin.y + dy };
