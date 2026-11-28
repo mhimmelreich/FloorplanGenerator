@@ -1,4 +1,5 @@
 import type { Door, FloorPlan, Point, Room, RoomType } from "./schema.ts";
+import { DIM_NOTE } from "./schema.ts";
 import { drawFurniture, FURNITURE_DEFS, WALL_COLOR } from "./furniture.ts";
 
 export interface RenderOptions {
@@ -85,7 +86,7 @@ export function groupFrame(items: Box[], rotation: number): Box {
 }
 
 export interface Selection {
-  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text" | "edge";
+  kind: "furniture" | "wall" | "label" | "door" | "window" | "banner" | "bannertext" | "text" | "edge" | "dimnote";
   index: number;
 }
 
@@ -671,6 +672,23 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     out.push(
       `<text x="${n(vx + pageW - u * 2.2)}" y="${n(vy + pageH - u * 2.6)}" font-size="${n(u * 1.15)}" font-weight="500" fill="#3a3a3a" text-anchor="end" data-edit="note">${esc(note)}</text>`,
     );
+  }
+  // Hinweis zur Bemaßung, über dem Hinweis unten rechts und verschiebbar
+  if (options.dimensions) {
+    const text = plan.dimNote?.text ?? DIM_NOTE;
+    if (text.trim()) {
+      const x = plan.dimNote?.x ?? vx + pageW - u * 2.2;
+      const y = plan.dimNote?.y ?? vy + pageH - u * (note ? 4.5 : 2.6);
+      out.push(
+        `<text x="${n(x)}" y="${n(y)}" font-size="${n(u * 0.95)}" fill="#3a3a3a" text-anchor="end" data-edit="dimnote" style="cursor:move">${esc(text)}</text>`,
+      );
+      if (options.selected?.kind === "dimnote") {
+        const wide = text.length * u * 0.5;
+        out.push(
+          `<rect x="${n(x - wide - u * 0.4)}" y="${n(y - u * 1.2)}" width="${n(wide + u * 0.8)}" height="${n(u * 1.7)}" fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}" stroke-dasharray="${n(u * 0.6)} ${n(u * 0.4)}" pointer-events="none"/>`,
+        );
+      }
+    }
   }
   // Nordpfeil unten links
   if (plan.compass?.show) {

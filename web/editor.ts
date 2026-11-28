@@ -1,4 +1,5 @@
 import type { FloorPlan, FurnitureType, Point } from "../shared/schema.ts";
+import { DIM_NOTE } from "../shared/schema.ts";
 import { apply, fit, invert, mul, type Mat } from "./warp.ts";
 import {
   distToSegment,
@@ -237,7 +238,10 @@ export class Editor {
       if (f.type === "stairs_straight") f.entry = 0;
       this.render();
     });
-    ui.dimensions.addEventListener("change", () => this.render());
+    ui.dimensions.addEventListener("change", () => {
+      if (this.selected?.kind === "dimnote") this.selected = undefined;
+      this.render();
+    });
     const stairField = (id: string, apply: (f: Furniture, value: string) => void) =>
       document.getElementById(id)!.addEventListener("change", (e) => {
         const f = stair();
@@ -265,6 +269,9 @@ export class Editor {
     };
     el<HTMLInputElement>("p-title").addEventListener("input", (e) => edit((plan) => (plan.title = (e.target as HTMLInputElement).value)));
     el<HTMLInputElement>("p-note").addEventListener("input", (e) => edit((plan) => (plan.note = (e.target as HTMLInputElement).value)));
+    el<HTMLInputElement>("p-dimnote").addEventListener("input", (e) =>
+      edit((plan) => (plan.dimNote = { ...plan.dimNote, text: (e.target as HTMLInputElement).value })),
+    );
     el<HTMLInputElement>("p-north").addEventListener("input", (e) => this.setNorth((e.target as HTMLInputElement).value));
     el<HTMLInputElement>("p-northshow").addEventListener("change", (e) => {
       const show = (e.target as HTMLInputElement).checked;
@@ -322,7 +329,7 @@ export class Editor {
     });
     container.addEventListener("dblclick", (event) => {
       const target = (event.target as Element).closest?.("[data-edit]");
-      const id = target?.getAttribute("data-edit") === "title" ? "p-title" : target?.getAttribute("data-edit") === "note" ? "p-note" : this.selected?.kind === "label" || this.selected?.kind === "text" ? "t-text" : "";
+      const id = target?.getAttribute("data-edit") === "title" ? "p-title" : target?.getAttribute("data-edit") === "note" ? "p-note" : target?.getAttribute("data-edit") === "dimnote" ? "p-dimnote" : this.selected?.kind === "label" || this.selected?.kind === "text" ? "t-text" : "";
       if (!id) return;
       const input = el<HTMLInputElement>(id);
       input.focus();
@@ -642,6 +649,8 @@ export class Editor {
       if (active !== byId("p-title")) byId("p-title").value = this.plan.title;
       if (active !== byId("p-north")) byId("p-north").value = this.plan.compass ? String(this.plan.compass.north) : "";
       (byId("p-northshow") as HTMLInputElement).checked = !!this.plan.compass?.show;
+      document.getElementById("p-dimnote-field")!.hidden = !this.ui.dimensions.checked;
+      if (active !== byId("p-dimnote")) byId("p-dimnote").value = this.plan.dimNote?.text ?? DIM_NOTE;
       if (active !== byId("p-note")) byId("p-note").value = this.plan.note ?? "Exposéplan, nicht maßstäblich";
       // Abschnitt „Auswahl“: Titel und Hilfe passend zum gewählten Element
       const section = document.getElementById("selsection");
@@ -659,6 +668,8 @@ export class Editor {
                   ? ["Raumname", "Ziehen verschiebt den Raumnamen, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld."]
                   : kind === "edge"
                     ? ["Wand", "Quer zur Wand ziehen verschiebt sie, die angrenzenden Räume wachsen oder schrumpfen mit. Sie rastet in die Flucht anderer Wände ein, so verschwindet ein Versatz. Alt hält das Einrasten an. Türen und Fenster der Wand wandern mit."]
+                  : kind === "dimnote"
+                    ? ["Maßhinweis", "Ziehen verschiebt den Hinweis. Der Text steht unter Ansicht im Feld Maßhinweis."]
                   : kind === "text"
                     ? ["Text", "Ziehen verschiebt den Text. Inhalt, Größe und Farbe stehen in den Feldern. Entf löscht ihn."]
                   : kind === "door"
@@ -1019,6 +1030,14 @@ export class Editor {
       this.render();
       return;
     }
+    const hitDim = this.tool === "select" && (event.target as Element).closest?.('[data-edit="dimnote"]');
+    if (hitDim) {
+      this.multi = [];
+      this.selected = { kind: "dimnote", index: 0 };
+      this.drag = { start: p, origin: { x: Number(hitDim.getAttribute("x")), y: Number(hitDim.getAttribute("y")) }, moved: false };
+      this.render();
+      return;
+    }
     const hitBanner = this.tool === "select" && this.plan!.banner && (event.target as Element).closest?.("[data-bannertext],[data-banner]");
     if (hitBanner) {
       const banner = this.plan!.banner!;
@@ -1192,6 +1211,11 @@ export class Editor {
           o.a = { x: a.x + g.nrm.x * delta, y: a.y + g.nrm.y * delta };
           o.b = { x: b.x + g.nrm.x * delta, y: b.y + g.nrm.y * delta };
         }
+        this.render();
+        return;
+      }
+      if (this.selected.kind === "dimnote") {
+        this.plan!.dimNote = { ...this.plan!.dimNote, x: Math.round(this.drag.origin.x + dx), y: Math.round(this.drag.origin.y + dy) };
         this.render();
         return;
       }
@@ -1526,7 +1550,7 @@ export class Editor {
 
   private remove() {
     const sel = this.selected;
-    if (!sel || !this.plan || sel.kind === "label" || sel.kind === "edge") return;
+    if (!sel || !this.plan || sel.kind === "label" || sel.kind === "edge" || sel.kind === "dimnote") return;
     this.remember();
     if (sel.kind === "text") this.plan.texts?.splice(sel.index, 1);
     else if (sel.kind === "banner") delete this.plan.banner;

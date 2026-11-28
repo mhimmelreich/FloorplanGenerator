@@ -160,9 +160,14 @@ export const Banner = z.object({
 });
 export type Banner = z.infer<typeof Banner>;
 
+/** Standardtext des Hinweises, der bei eingeschalteter Bemaßung erscheint */
+export const DIM_NOTE = "Alle Maße und Flächen sind Circa-Angaben ohne Gewähr und nicht zur Maßentnahme geeignet.";
+
 export const FloorPlan = z.object({
   /** Nur im Editor: Hinweis unten rechts. Fehlt er, gilt der Standardtext. */
   note: z.string().optional(),
+  /** Nur im Editor: Hinweis zur Bemaßung. Text und Lage (cm) nur, wenn sie vom Standard abweichen. */
+  dimNote: z.object({ text: z.string().optional(), x: z.number().optional(), y: z.number().optional() }).optional(),
   /** Nur im Editor: frei platzierte Texte, Lage und Größe in cm */
   texts: z
     .array(z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), style: TextStyle.optional() }))
@@ -268,5 +273,5 @@ export function upgradePlan(raw: unknown): FloorPlan {
 }
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
-export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, texts: true, compass: true }).extend({
+export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, texts: true, compass: true }).extend({
   rooms: z.array(Room.omit({ style: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });
