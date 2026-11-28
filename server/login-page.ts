@@ -24,6 +24,8 @@ export const loginPage = `<!doctype html>
   .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 18px 0 6px; }
   .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   #error { min-height: 20px; margin: 12px 0 0; color: #a3372f; font-size: 14px; }
+  .statusleiste { position: fixed; left: 0; right: 0; bottom: 0; height: 28px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 0 16px; background: #fff; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .statusleiste .version { justify-self: end; }
 </style>
 </head>
 <body>
@@ -42,7 +44,13 @@ export const loginPage = `<!doctype html>
   </div>
   <div id="error" role="alert"></div>
 </form>
+<footer class="statusleiste"><span></span><span id="copy"></span><span id="version" class="version"></span></footer>
 <script>
+{
+  const jahr = new Date().getFullYear();
+  document.getElementById("copy").textContent = "© " + (jahr > 2026 ? "2026–" + jahr : 2026) + " himmelreich-solutions.de";
+  fetch("/api/status").then((r) => r.json()).then((s) => { document.getElementById("version").textContent = "Version " + s.version; }).catch(() => {});
+}
 const $ = (id) => document.getElementById(id);
 const error = $("error");
 const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));

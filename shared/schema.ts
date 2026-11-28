@@ -222,6 +222,29 @@ export function applyOpeningWidths(plan: FloorPlan): FloorPlan {
  * Ergänzt bei älteren gespeicherten Plänen die Felder, die später hinzugekommen sind,
  * und prüft das Ergebnis.
  */
+/**
+ * Richtet fast rechtwinklige Wände exakt aus: Kanten von Räumen, Mauern, Türen und Fenster, die
+ * höchstens "tolerance" Grad von der Waagerechten oder Senkrechten abweichen, werden genau waagerecht
+ * oder senkrecht. Deutlich schräge Wände bleiben, wie sie sind.
+ */
+export function squareUp(plan: FloorPlan, tolerance = 8): FloorPlan {
+  const limit = Math.tan((tolerance * Math.PI) / 180);
+  const align = (a: Point, b: Point) => {
+    const dx = Math.abs(b.x - a.x);
+    const dy = Math.abs(b.y - a.y);
+    if (dy && dy <= dx * limit) a.y = b.y = Math.round(((a.y + b.y) / 2) * 2) / 2;
+    else if (dx && dx <= dy * limit) a.x = b.x = Math.round(((a.x + b.x) / 2) * 2) / 2;
+  };
+  for (const room of plan.rooms) {
+    // Zwei Durchgänge, damit sich benachbarte Kanten einpendeln
+    for (let pass = 0; pass < 2; pass++) {
+      room.polygon.forEach((p, i) => align(p, room.polygon[(i + 1) % room.polygon.length]));
+    }
+  }
+  for (const line of [...plan.walls, ...plan.doors, ...plan.windows, ...plan.passages]) align(line.a, line.b);
+  return plan;
+}
+
 export function upgradePlan(raw: unknown): FloorPlan {
   const p = (raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {}) as Record<string, any>;
   p.imageBox ??= { x0: 0, y0: 0, x1: 1, y1: 1 };

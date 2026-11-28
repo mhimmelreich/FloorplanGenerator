@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { applyOpeningWidths, FloorPlan, RecognizedPlan } from "../shared/schema.ts";
+import { applyOpeningWidths, FloorPlan, RecognizedPlan, squareUp } from "../shared/schema.ts";
 
 const MODEL = process.env.FLOORPLAN_MODEL ?? "claude-opus-5-5";
 
@@ -20,7 +20,7 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
 - Ursprung ist die innere linke obere Ecke des Raums, der am weitesten links oben liegt.
 - Nutze die Maßketten, wo sie lesbar sind. In alten Plänen steht eine hochgestellte 5 für einen halben Zentimeter (11⁵ = 11,5 und 188⁵ = 188,5). Typische Wandstärken sind 11,5, 17,5, 24, 30 und 36,5.
 - Wo Maße fehlen oder unlesbar sind, schätze aus den Proportionen der Zeichnung. Stimmige Proportionen sind wichtiger als einzelne exakte Werte.
-- Gleiche Verzerrungen des Scans aus: Wände sind in aller Regel exakt waagerecht oder senkrecht, Wände in einer Flucht haben dieselbe Koordinate.
+- Gleiche Verzerrungen des Scans aus: Wände stehen im rechten Winkel zueinander, also exakt waagerecht oder senkrecht, und Wände in einer Flucht haben dieselbe Koordinate. Gib eine Wand nur dann schräg an, wenn sie im Plan ganz offensichtlich schräg verläuft (deutlich mehr als 10 Grad Abweichung, zum Beispiel ein Erker oder eine abgeschrägte Ecke). Kleine Abweichungen sind Scan- oder Zeichenfehler und werden zu 90 Grad.
 
 # Räume
 - Jeder Raum ist ein Polygon seiner lichten Innenkontur, also ohne Wände. Rechteckige Räume haben vier Punkte, verwinkelte entsprechend mehr.
@@ -185,7 +185,7 @@ export async function analyzeFloorPlan(input: AnalyzeInput): Promise<AnalyzeResu
 
   let plan: FloorPlan;
   try {
-    plan = applyOpeningWidths(FloorPlan.parse(JSON.parse(text)));
+    plan = applyOpeningWidths(squareUp(FloorPlan.parse(JSON.parse(text))));
   } catch {
     throw new AnalyzeError("Das Ergebnis des Modells hatte nicht das erwartete Format.");
   }

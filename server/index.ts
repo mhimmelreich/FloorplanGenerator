@@ -17,7 +17,7 @@ const hasCredentials = () =>
   Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 
 app.get("/api/status", (_req, res) => {
-  res.json({ ready: hasCredentials() });
+  res.json({ ready: hasCredentials(), version: process.env.APP_VERSION || "dev" });
 });
 
 const auth = setupAuth(app);

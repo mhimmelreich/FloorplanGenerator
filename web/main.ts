@@ -935,3 +935,14 @@ for (const type of ["mouseout", "focusout"] as const) {
   });
 }
 void initAccount();
+
+// Statusleiste: mittig ©, rechts die Version
+{
+  const SEIT = 2026;
+  const jahr = new Date().getFullYear();
+  $("status-copy").textContent = `© ${jahr > SEIT ? `${SEIT}–${jahr}` : SEIT} himmelreich-solutions.de`;
+  fetch("/api/status")
+    .then((r) => r.json())
+    .then((s) => ($("status-version").textContent = `Version ${s.version}`))
+    .catch(() => {});
+}

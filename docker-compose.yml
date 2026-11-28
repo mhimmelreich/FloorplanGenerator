@@ -1,6 +1,9 @@
 services:
   floorplangenerator:
-    build: .
+    build:
+      context: .
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     container_name: floorplangenerator
     restart: unless-stopped
     env_file: .env
