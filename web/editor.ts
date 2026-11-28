@@ -137,6 +137,8 @@ export class Editor {
     /** Zustand des Möbels beim Greifen */
     from?: Furniture;
     wallEnd?: Point;
+    /** Gezogene Trennlinie zwischen zwei Schächten eines Baukörpers, mit der Lage der Schächte beim Greifen */
+    divider?: { index: number; spans: [number, number][] };
     /** Gegriffener Griff einer Mauer: Ende (Länge) oder Längsseite (Dicke), mit der Mauer beim Greifen */
     wallHandle?: { key: "a" | "b" | "l" | "r"; a: Point; b: Point; thickness: number };
     bannerBox?: { x: number; y: number; w: number; h: number };
@@ -1335,8 +1337,18 @@ export class Editor {
    * Griffe der ausgewählten Mauer: an den Enden für die Länge, an den Längsseiten für die Dicke.
    * Eine Seite, die an einer anderen Wand anliegt, bekommt keinen Griff.
    */
-  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" | "own" | "opp"; deg?: number })[] {
+  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" | "own" | "opp" | "div"; deg?: number; index?: number })[] {
     const plan = this.plan;
+    const body = this.body();
+    if (body && (body.cells?.length ?? 0) > 1) {
+      // Baukörper: ein Griff auf jeder Trennlinie zwischen zwei Schächten
+      const { along, spans } = shaftSpans(body);
+      const rad = (body.rotation * Math.PI) / 180;
+      return spans.slice(0, -1).map(([, to], index) => {
+        const [x, y] = along ? [to, 0] : [0, to];
+        return { key: "div" as const, index, deg: body.rotation + 45, x: body.x + x * Math.cos(rad) - y * Math.sin(rad), y: body.y + x * Math.sin(rad) + y * Math.cos(rad) };
+      });
+    }
     if (plan && this.selected?.kind === "edge") {
       // Erkannte Wand: je ein Griff an beiden Seiten, etwas in den Raum gerückt, damit die Wand selbst greifbar bleibt
       const { g, mid, side } = this.edgeSides(this.selected.index);
@@ -1763,6 +1775,12 @@ export class Editor {
       return;
     }
     if (this.tool === "select") {
+      const divider = this.wallHandles().find((h) => h.key === "div" && Math.hypot(p.x - h.x, p.y - h.y) <= (this.unit() / this.zoom.k) * 0.6);
+      if (divider) {
+        const f = this.body()!;
+        this.drag = { start: p, origin: { x: f.x, y: f.y }, moved: false, divider: { index: divider.index!, spans: shaftSpans(f).spans } };
+        return;
+      }
       const handle = this.handleAt(p);
       if (handle) {
         const box = this.multiFrame();
@@ -1777,7 +1795,7 @@ export class Editor {
         };
         return;
       }
-      const grip = this.wallHandles().find((h) => Math.hypot(p.x - h.x, p.y - h.y) <= (this.unit() / this.zoom.k) * 0.9);
+      const grip = this.wallHandles().find((h) => h.key !== "div" && Math.hypot(p.x - h.x, p.y - h.y) <= (this.unit() / this.zoom.k) * 0.9);
       if (grip && (grip.key === "own" || grip.key === "opp")) {
         // Nur eine Seite der erkannten Wand ziehen: Die Wand wird dicker oder dünner
         const g = this.grabEdge(this.selected!.index);
@@ -2006,6 +2024,23 @@ export class Editor {
         this.remember();
         this.drag.moved = true;
         this.drag.edges = snapEdges(this.plan!);
+      }
+      if (this.drag.divider && this.body()) {
+        const f = this.body()!;
+        const { index, spans } = this.drag.divider;
+        const { along } = shaftSpans(f);
+        const rad = (f.rotation * Math.PI) / 180;
+        const axis = along ? { x: Math.cos(rad), y: Math.sin(rad) } : { x: -Math.sin(rad), y: Math.cos(rad) };
+        const from = spans[index][0];
+        const to = spans[index + 1][1];
+        const mid = (from + to) / 2;
+        const least = Math.min(5, (to - from) / 2);
+        let at = Math.max(from + least, Math.min(to - least, (p.x - f.x) * axis.x + (p.y - f.y) * axis.y));
+        // Die Trennlinie rastet in der Mitte der beiden Schächte ein
+        at = !event.altKey && Math.abs(at - mid) <= Math.max(1.5, (to - from) * 0.06) ? mid : Math.round(at * 2) / 2;
+        f.cells!.forEach((c, i) => (c.w = i === index ? at - from : i === index + 1 ? to - at : spans[i][1] - spans[i][0]));
+        this.render();
+        return;
       }
       if (this.selected.kind === "edge" && this.drag.edge) {
         const g = this.drag.edge;

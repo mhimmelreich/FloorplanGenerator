@@ -15,7 +15,7 @@ export interface RenderOptions {
   selected?: Selection;
   /** Hilfslinie des Editors beim Ziehen einer Mauer. */
   guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean };
-  /** Griffe der ausgewählten Mauer (Enden und Längsseiten) */
+  /** Griffe der ausgewählten Mauer (Enden und Längsseiten) oder der Trennlinien eines Baukörpers */
   wallHandles?: (Point & { deg?: number })[];
   /** Fläche der ausgewählten erkannten Wand */
   wallMark?: Point[];
@@ -1130,7 +1130,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       `<polygon points="${options.cellMark.map((q) => `${n(q.x)},${n(q.y)}`).join(" ")}" fill="#2f7fd1" fill-opacity="0.28" stroke="#2f7fd1" stroke-width="${n((u / (options.zoom ?? 1)) * 0.2)}"/>`,
     );
   }
-  if (sel?.kind === "wall" || sel?.kind === "edge") {
+  if (options.wallHandles?.length) {
     const hu = u / (options.zoom ?? 1);
     for (const h of options.wallHandles ?? []) {
       out.push(
