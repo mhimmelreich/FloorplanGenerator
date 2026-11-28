@@ -64,14 +64,14 @@ type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, skalieren, drehen und gruppieren lassen. Bei gewendelten Treppen zieht der orange Griff den Antritt. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, skalieren, drehen und gruppieren lassen. Bei gewendelten Treppen zieht der orange Griff den Antritt. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hebt das Einrasten überall auf. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
-    "Beginne auf einer vorhandenen Wand und ziehe in ihrer Richtung weiter: Die neue Mauer übernimmt Dicke und Flucht. Quer dazu gezogen gilt die eingestellte Dicke. Ein Klick auf eine Wand übernimmt nur ihre Dicke. Beim Ziehen gilt: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
+    "Beginne auf einer vorhandenen Wand und ziehe in ihrer Richtung weiter: Die neue Mauer übernimmt Dicke und Flucht. Quer dazu gezogen gilt die eingestellte Dicke. Ein Klick auf eine Wand übernimmt nur ihre Dicke. Beim Ziehen gilt: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Alt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
   "door-add": "Klicke auf die Wand, in die die Tür soll. Sie richtet sich an der Wand aus und schlägt in den Raum auf, auf dessen Seite du klickst. Danach lässt sie sich verschieben, in der Breite ändern und umschlagen.",
   "window-add": "Klicke auf die Wand, in die das Fenster soll. Es richtet sich an der Wand aus. Danach lässt es sich verschieben und in der Breite ändern.",
   "room-split":
-    "Ziehe eine Linie quer durch einen Raum, dort wo der neue Bereich beginnt, zum Beispiel zwischen Wohnen und offener Küche. Der Raum wird an der Linie geteilt, ohne dass eine Wand entsteht. Der neue Teil bekommt einen eigenen Namen und eine eigene Fläche. Ein frei gesetzter Text im neuen Teil wird als Raumname übernommen. Umschalt zieht frei.",
+    "Ziehe eine Linie quer durch einen Raum, dort wo der neue Bereich beginnt, zum Beispiel zwischen Wohnen und offener Küche. Der Raum wird an der Linie geteilt, ohne dass eine Wand entsteht. Der neue Teil bekommt einen eigenen Namen und eine eigene Fläche. Ein frei gesetzter Text im neuen Teil wird als Raumname übernommen. Alt zieht frei.",
   trace:
     "Aufbügeln legt den Originalplan deckungsgleich auf das Ergebnis: Greife im Pauspapier eine markante Ecke und ziehe sie auf dieselbe Ecke im Ergebnis. Der erste Punkt verschiebt, der zweite dreht und skaliert, ab dem dritten wird entzerrt. Beliebig viele Punkte sind möglich, ab dem fünften wird über alle ausgeglichen. Punkte lassen sich nachziehen, ein Rechtsklick entfernt einen Punkt. „Fixieren“ übernimmt die Lage.",
 };
@@ -908,7 +908,7 @@ export class Editor {
                 : kind === "label"
                   ? ["Raum", "Ziehen verschiebt den Raumnamen, im Feld Text lässt er sich ändern. Ein Doppelklick springt direkt ins Feld. Darunter stehen Bodenbelag und Transparenz des Raums."]
                   : kind === "edge"
-                    ? ["Wand", "Quer zur Wand ziehen verschiebt sie, die angrenzenden Räume wachsen oder schrumpfen mit. Sie rastet in die Flucht anderer Wände ein, so verschwindet ein Versatz. Alt hält das Einrasten an. Türen und Fenster der Wand wandern mit."]
+                    ? ["Wand", "Quer zur Wand ziehen verschiebt sie, die angrenzenden Räume wachsen oder schrumpfen mit. Sie rastet in die Flucht anderer Wände ein, so verschwindet ein Versatz. Alt hebt das Einrasten überall auf. Türen und Fenster der Wand wandern mit."]
                   : kind === "dimnote"
                     ? ["Maßhinweis", "Ziehen verschiebt den Hinweis, im Feld Text lässt er sich ändern. Ein leeres Feld blendet ihn aus."]
                   : kind === "title"
@@ -921,7 +921,7 @@ export class Editor {
                     ? ["Tür", "Entlang der Wand oder auf eine andere Wand ziehen, die alte Öffnung schließt sich. Die Griffe an den Rändern ändern die Breite."]
                     : kind === "window"
                       ? ["Fenster", "Entlang der Wand oder auf eine andere Wand ziehen. Die Griffe an den Rändern ändern die Breite."]
-                      : ["Banner", "Ziehen rastet am Seitenrand ein, mit Strg frei. Texte lassen sich einzeln ziehen. Einstellungen stehen unter Banner."];
+                      : ["Banner", "Ziehen rastet am Seitenrand ein, mit Alt frei. Texte lassen sich einzeln ziehen. Einstellungen stehen unter Banner."];
         document.getElementById("sel-title")!.textContent = kind ? `Ausgewählt: ${title}` : "Auswahl";
         document.getElementById("sel-empty")!.hidden = !!kind;
         document.getElementById("sel-info")!.dataset.tip = help;
@@ -1667,15 +1667,15 @@ export class Editor {
         // Läuft dort eine Wand in dieser Richtung, übernimmt sie deren Dicke und Achse.
         const drawn = (Math.atan2(p.y - g.start.y, p.x - g.start.x) * 180) / Math.PI;
         const off = Math.abs(((drawn - g.from.angle + 90 + 3600) % 180) - 90);
-        const snapped = this.guideMoved && !event.shiftKey;
+        const snapped = this.guideMoved && !event.altKey;
         const dir = off <= 45 ? g.from.angle : (g.from.angle + 90) % 180;
         const wall = snapped ? (off <= 45 ? g.from : g.probe?.span(g.start, dir)) : undefined;
         g.a = wall ? wall.center : g.start;
         g.thickness = wall ? Math.min(80, Math.max(4, wall.thickness)) : g.own;
         if (snapped) this.refAngle = g.from.angle;
       } else if (g.start) g.a = g.start;
-      this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.shiftKey);
-      if (g.probe && !event.shiftKey && this.guideMoved) this.snapGuide(g, g.a !== g.start);
+      this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.altKey);
+      if (g.probe && !event.altKey && this.guideMoved) this.snapGuide(g, g.a !== g.start);
       this.render();
     } else if (this.drag && this.selected) {
       const dx = p.x - this.drag.start.x;
@@ -1743,7 +1743,7 @@ export class Editor {
         let x = this.drag.origin.x + dx / this.base.w;
         let y = this.drag.origin.y + dy / this.base.h;
         const box = this.drag.bannerBox;
-        if (box && !event.ctrlKey && !event.metaKey) {
+        if (box && !event.altKey) {
           // Am Seitenrand und in der Seitenmitte einrasten
           const mx = 0.022;
           const my = (mx * this.base.w) / this.base.h;
@@ -1761,7 +1761,7 @@ export class Editor {
           };
           x = near(x, box.x, box.w, mx, 0.03);
           y = near(y, box.y, box.h, my, 0.045);
-          // Ohne Strg bleibt der Banner ganz auf dem Blatt
+          // Ohne Alt bleibt der Banner ganz auf dem Blatt
           x = Math.max(-box.x, Math.min(1 - box.w - box.x, x));
           y = Math.max(-box.y, Math.min(1 - box.h - box.y, y));
         }
@@ -1796,13 +1796,13 @@ export class Editor {
           const sign = h.key === "a" ? -1 : 1;
           const t = Math.max(10, Math.round(((p.x - fixed.x) * d.x + (p.y - fixed.y) * d.y) * sign));
           w[h.key] = { x: fixed.x + d.x * t * sign, y: fixed.y + d.y * t * sign };
-          if (!event.shiftKey) this.snapWall(w, this.othersProbe(w), { lateral: false, a: h.key === "a" ? "extend" : "keep", b: h.key === "b" ? "extend" : "keep", far: 10 });
+          if (!event.altKey) this.snapWall(w, this.othersProbe(w), { lateral: false, a: h.key === "a" ? "extend" : "keep", b: h.key === "b" ? "extend" : "keep", far: 10 });
         } else {
           // Längsseite ziehen ändert die Dicke, die gegenüberliegende Kante bleibt stehen
           const sign = h.key === "l" ? -1 : 1;
           let s = ((p.x - h.a.x) * n.x + (p.y - h.a.y) * n.y) * sign;
           // Die gezogene Seite rastet auf Wandkanten in der Nähe ein, darüber hinaus zieht man einfach weiter
-          if (!event.shiftKey) {
+          if (!event.altKey) {
             const faces = this.wallFaces(this.othersProbe(w), h.a, h.b, 90);
             const near = faces.map((f) => f * sign).filter((f) => Math.abs(f - s) <= 6).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0];
             if (near !== undefined) s = near;
@@ -1818,7 +1818,7 @@ export class Editor {
         const w = this.plan!.walls[this.selected.index];
         w.a = { x: this.drag.origin.x + dx, y: this.drag.origin.y + dy };
         w.b = { x: this.drag.wallEnd.x + dx, y: this.drag.wallEnd.y + dy };
-        if (!event.shiftKey) this.snapWall(w, this.othersProbe(w), { lateral: true, a: "move", b: "move", far: 10 });
+        if (!event.altKey) this.snapWall(w, this.othersProbe(w), { lateral: true, a: "move", b: "move", far: 10 });
       } else if (this.selected.kind === "label") {
         const label = this.labelRoom(this.selected.index).label;
         label.x = Math.round(this.drag.origin.x + dx);

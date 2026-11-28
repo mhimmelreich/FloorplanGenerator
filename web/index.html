@@ -127,7 +127,7 @@
               <button type="button" data-t="24">24</button>
               <button type="button" data-t="30">30</button>
             </div>
-            <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten <span class="info" tabindex="0" data-tip="Die neue Mauer rastet waagerecht, senkrecht oder parallel zur zuletzt angeklickten Wand ein. Umschalt zieht frei.">i</span></label>
+            <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten <span class="info" tabindex="0" data-tip="Die neue Mauer rastet waagerecht, senkrecht oder parallel zur zuletzt angeklickten Wand ein. Alt zieht frei.">i</span></label>
           </div>
           <select id="add" class="full" hidden><option value="">Möbel hinzufügen …</option></select>
         </section>
@@ -195,7 +195,7 @@
             <label class="field">Tiefe <input id="f-h" type="number" min="5" max="1000" step="1" /> cm</label>
             <label id="f-z-field" class="field">Höhe <input id="f-z" type="number" min="1" max="400" step="1" placeholder="auto" /> cm <span class="info" tabindex="0" data-tip="Höhe des Objekts in der 3D-Ansicht, vom Boden gemessen. Ein leeres Feld nimmt die übliche Höhe, beim Schornstein die volle Raumhöhe. Im Grundriss ändert sich nichts.">i</span></label>
             <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
-            <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten <span class="info" tabindex="0" data-tip="Möbel legen sich beim Ziehen an nahe Wände an. Die Alt-Taste hält das Einrasten an.">i</span></label>
+            <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten <span class="info" tabindex="0" data-tip="Möbel legen sich beim Ziehen an nahe Wände an. Alt hebt das Einrasten auf.">i</span></label>
           </div>
           <div id="silloptions" class="toolbar sub" hidden>
             <label class="field">Brüstung <input id="w-sill" type="number" min="0" max="195" step="5" /> cm <span class="info" tabindex="0" data-tip="Höhe der Brüstung unter dem Fenster in der 3D-Ansicht, üblich sind 90 cm. Mit 0 reicht das Fenster bis zum Boden. Im Grundriss ändert sich nichts.">i</span></label>
@@ -275,7 +275,7 @@
         </section>
 
         <section id="sec-banner" class="sec fold">
-          <h3>Banner <span class="info" tabindex="0" data-tip="Banner mit Maklerlogo auf dem Blatt. Vorlage wählen oder ein SVG-Logo ablegen, um einen neuen Banner anzulegen. Schriftdateien (TTF, OTF, WOFF) wandern in die Schriftbibliothek. Der Banner rastet beim Ziehen am Seitenrand ein, mit Strg lässt er sich frei setzen. Texte lassen sich einzeln ziehen. „Speichern“ legt den Banner als Vorlage ab.">i</span></h3>
+          <h3>Banner <span class="info" tabindex="0" data-tip="Banner mit Maklerlogo auf dem Blatt. Vorlage wählen oder ein SVG-Logo ablegen, um einen neuen Banner anzulegen. Schriftdateien (TTF, OTF, WOFF) wandern in die Schriftbibliothek. Der Banner rastet beim Ziehen am Seitenrand ein, mit Alt lässt er sich frei setzen. Texte lassen sich einzeln ziehen. „Speichern“ legt den Banner als Vorlage ab.">i</span></h3>
           <div id="bannerpanel">
             <select id="banner-select" class="full"><option value="">Kein Banner</option></select>
             <button id="banner-toggle" class="secondary full" type="button">Banner bearbeiten</button>
