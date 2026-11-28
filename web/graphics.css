@@ -73,3 +73,6 @@ header::after { content: ""; position: absolute; right: 8px; bottom: -4px; width
   body.wide #result { grid-template-columns: 316px minmax(0, 1fr); }
   body.wide .panel .toolbar > button { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
 }
+
+/* Versteckte Knöpfe bleiben versteckt, auch wenn sie oben als Flex-Element gesetzt werden */
+button[hidden], .sec .actions button:disabled { display: none !important; }
