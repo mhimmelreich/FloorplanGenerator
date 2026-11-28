@@ -68,10 +68,10 @@ function shaftCells(w: number, h: number, f: Furniture): string {
     // Wand zum Nachbarschacht nur halb, damit sie zusammen so dick ist wie außen
     const a0 = from + (i === 0 ? t : t / 2);
     const a1 = to - (i === cells.length - 1 ? t : t / 2);
-    const x0 = along ? a0 : -depth / 2 + t;
-    const x1 = along ? a1 : depth / 2 - t;
-    const y0 = along ? -depth / 2 + t : a0;
-    const y1 = along ? depth / 2 - t : a1;
+    let x0 = along ? a0 : -depth / 2 + t;
+    let x1 = along ? a1 : depth / 2 - t;
+    let y0 = along ? -depth / 2 + t : a0;
+    let y1 = along ? depth / 2 - t : a1;
     if (x1 - x0 < 1 || y1 - y0 < 1) return;
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
@@ -86,6 +86,12 @@ function shaftCells(w: number, h: number, f: Furniture): string {
       if (cell.kind === "exhaust" || cell.kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy + k)}L${n(cx + k)} ${n(cy - k)}" ${line} fill="none"/>`;
       if (cell.kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy - k)}L${n(cx + k)} ${n(cy + k)}" ${line} fill="none"/>`;
     } else {
+      // Lichte Maße nach Angabe, höchstens so groß, dass ringsum noch 1 cm Wand bleibt
+      const la = cell.ow && cell.ow > 0 ? Math.max(1, Math.min(cell.ow, to - from - 2)) : undefined;
+      const lc = cell.oh && cell.oh > 0 ? Math.max(1, Math.min(cell.oh, depth - 2)) : undefined;
+      const [lx, ly] = along ? [la, lc] : [lc, la];
+      if (lx) [x0, x1] = [cx - lx / 2, cx + lx / 2];
+      if (ly) [y0, y1] = [cy - ly / 2, cy + ly / 2];
       s += rect(x0, y0, x1 - x0, y1 - y0, "#ffffff", ` ${line}`);
       if (cell.kind === "flue") s += `<path d="M${n(x0)} ${n(y0)}L${n(x0)} ${n(y1)}L${n(x1)} ${n(y1)}Z" fill="${ink}"/>`;
       if (cell.kind === "exhaust" || cell.kind === "supply") s += `<path d="M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}" ${line} fill="none"/>`;

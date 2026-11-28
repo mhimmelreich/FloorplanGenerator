@@ -1197,7 +1197,7 @@ export class Editor {
     const box = document.getElementById("body-cells")!;
     const cells = f.cells?.length ? f.cells : shaftCells({ ...f });
     const widths = shaftSpans({ ...f, cells }).spans.map(([from, to]) => Math.round((to - from) * 2) / 2);
-    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round, c.d]), widths, this.activeCell]);
+    const key = JSON.stringify([this.selected?.index, cells.map((c) => [c.kind, c.round, c.d, c.ow, c.oh]), widths, this.activeCell]);
     if (key === this.cellsShown || box.contains(document.activeElement)) return;
     this.cellsShown = key;
     box.replaceChildren(
@@ -1222,45 +1222,74 @@ export class Editor {
           width.blur();
           this.render();
         });
-        const round = document.createElement("label");
-        const check = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!cell.round });
-        check.addEventListener("change", () => {
-          this.remember();
-          const c = shaftCells(f)[i];
-          if (check.checked) c.round = true;
-          else delete c.round;
-          dia.disabled = !check.checked;
-          this.render();
-        });
-        round.append(check, "rund");
-        // Durchmesser der runden Öffnung, leer = passend zur Größe des Schachts
-        const dia = Object.assign(document.createElement("input"), { type: "number", min: "0", max: "200", step: "1", value: cell.d ? String(cell.d) : "", placeholder: "auto", title: "Durchmesser der runden Öffnung in cm", disabled: !cell.round });
-        dia.addEventListener("change", () => {
-          this.remember();
-          const c = shaftCells(f)[i];
-          const value = Math.max(0, Math.min(200, Number(dia.value) || 0));
-          if (value) c.d = value;
-          else delete c.d;
-          // Passt der Durchmesser nicht in den Schacht, wächst der Schacht mit
+        const deep = (f.row ?? "w") === "w" ? "h" : "w";
+        /** Lässt Schacht und Baukörper mitwachsen, wenn die Öffnung sonst nicht hineinpasst */
+        const fit = (alongSize: number, acrossSize: number) => {
           const all = this.cellWidths(f);
-          if (value && all[i] < value + 4) {
-            all[i] = value + 4;
+          if (alongSize && all[i] < alongSize + 4) {
+            all[i] = alongSize + 4;
             f.cells!.forEach((o, j) => (o.w = all[j]));
             this.setBodyLength(f, all.reduce((x, y) => x + y, 0));
           }
-          const deep = (f.row ?? "w") === "w" ? "h" : "w";
-          if (value && f[deep] < value + 4) f[deep] = value + 4;
-          dia.blur();
+          if (acrossSize && f[deep] < acrossSize + 4) f[deep] = acrossSize + 4;
+        };
+        const size = (value: number | undefined, title: string) =>
+          Object.assign(document.createElement("input"), { type: "number", min: "0", max: "200", step: "1", value: value ? String(value) : "", placeholder: "auto", title });
+        // Form der Öffnung und ihre lichten Maße, leer = passend zur Größe des Schachts
+        const shape = document.createElement("select");
+        shape.className = "shape";
+        shape.title = "Form der Öffnung";
+        shape.append(new Option("eckig", "rect", false, !cell.round), new Option("rund", "round", false, !!cell.round));
+        const dia = size(cell.d, "Durchmesser der runden Öffnung in cm");
+        const ow = size(cell.ow, "Lichte Breite der Öffnung in cm");
+        const oh = size(cell.oh, "Lichte Tiefe der Öffnung in cm");
+        const read = (input: HTMLInputElement) => Math.max(0, Math.min(200, Number(input.value) || 0));
+        const store = () => {
+          this.remember();
+          const c = shaftCells(f)[i];
+          const set = (key: "d" | "ow" | "oh", value: number) => {
+            if (value) c[key] = value;
+            else delete c[key];
+          };
+          if (shape.value === "round") c.round = true;
+          else delete c.round;
+          set("d", read(dia));
+          set("ow", read(ow));
+          set("oh", read(oh));
+          if (c.round) fit(c.d ?? 0, c.d ?? 0);
+          else fit(c.ow ?? 0, c.oh ?? 0);
           this.render();
-        });
-        const drop = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "×", title: "Schacht entfernen", disabled: cells.length < 2 });
-        drop.addEventListener("click", () => this.removeCell(f, i));
-        const named = (text: string, input: HTMLInputElement, unit: string) => {
+        };
+        const named = (text: string, unit: string, ...inputs: (HTMLElement | string)[]) => {
           const label = document.createElement("label");
-          label.append(text, input, unit);
+          label.append(text, ...inputs, unit);
           return label;
         };
-        row.append(kind, drop, named("Breite", width, "cm"), round, named("Ø", dia, "cm"));
+        const roundBox = named("Ø", "cm", dia);
+        const rectBox = named("", "cm", ow, "×", oh);
+        const toggle = () => {
+          roundBox.hidden = shape.value !== "round";
+          rectBox.hidden = shape.value === "round";
+        };
+        toggle();
+        shape.addEventListener("change", () => {
+          toggle();
+          store();
+        });
+        for (const input of [dia, ow, oh]) {
+          input.addEventListener("change", () => {
+            store();
+            input.blur();
+          });
+        }
+        const opening = document.createElement("div");
+        opening.className = "opening";
+        opening.hidden = cell.kind === "solid";
+        opening.append(named("Öffnung", "", shape), roundBox, rectBox);
+        kind.addEventListener("change", () => (opening.hidden = kind.value === "solid"));
+        const drop = Object.assign(document.createElement("button"), { type: "button", className: "secondary", textContent: "×", title: "Schacht entfernen", disabled: cells.length < 2 });
+        drop.addEventListener("click", () => this.removeCell(f, i));
+        row.append(kind, drop, named("Breite", "cm", width), opening);
         return row;
       }),
     );

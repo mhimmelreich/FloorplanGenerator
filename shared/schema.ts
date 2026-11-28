@@ -168,10 +168,10 @@ export const Furniture = z.object({
   round: z.boolean().optional(),
   /**
    * Nur im Editor: Schächte eines Baukörpers in einer Reihe. `w` ist der Anteil an der Länge (in cm beim Anlegen),
-   * `round` eine runde Öffnung, `d` deren Durchmesser in cm. Arten: Schornstein, Abluft, Zuluft, Installationsschacht, massiv.
+   * `round` eine runde Öffnung, `d` deren Durchmesser in cm, `ow` und `oh` die lichten Maße einer eckigen Öffnung (entlang der Reihe und quer dazu). Arten: Schornstein, Abluft, Zuluft, Installationsschacht, massiv.
    */
   cells: z
-    .array(z.object({ kind: z.enum(["flue", "exhaust", "supply", "install", "solid"]), w: z.number().optional(), round: z.boolean().optional(), d: z.number().optional() }))
+    .array(z.object({ kind: z.enum(["flue", "exhaust", "supply", "install", "solid"]), w: z.number().optional(), round: z.boolean().optional(), d: z.number().optional(), ow: z.number().optional(), oh: z.number().optional() }))
     .optional(),
   /** Nur im Editor: Seite des Baukörpers, entlang der die Schächte liegen. Ohne Angabe die längere. */
   row: z.enum(["w", "h"]).optional(),

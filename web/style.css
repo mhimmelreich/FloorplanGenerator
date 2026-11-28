@@ -320,8 +320,10 @@ body { padding-bottom: 28px; }
 .bodycells { flex: 1 1 100%; display: grid; gap: 6px; }
 .bodycells .cell { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .bodycells .cell select { flex: 1 1 calc(100% - 50px); min-width: 0; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13.5px; }
-.bodycells .cell input[type="number"] { width: 48px; padding: 4px 5px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13.5px; }
+.bodycells .cell input[type="number"] { width: 54px; padding: 4px 5px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13.5px; }
 .bodycells .cell label { display: flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .bodycells .cell button { flex: 0 0 auto; padding: 3px 8px; }
 .bodycells .cell.active { outline: 2px solid #2f7fd1; outline-offset: 1px; background: rgba(47, 127, 209, 0.08); }
 .bodycells .cell input:disabled { background: #f1f2f4; color: #9aa1a9; }
+.bodycells .cell .opening { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.bodycells .cell select.shape { flex: 0 0 auto; width: auto; }
