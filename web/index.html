@@ -55,6 +55,13 @@
         <span id="tabtools" class="tabtools" hidden>
           <button id="e-undo" class="secondary" type="button" title="Letzte Änderung zurücknehmen (Strg+Z)">Rückgängig</button>
           <button id="save" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung">Stand speichern</button>
+          <span class="dl">
+            <button id="dl" type="button" title="Plan als Bild herunterladen">Herunterladen</button>
+            <span id="dl-menu" class="dl-menu" hidden>
+              <button id="png" type="button">PNG (Bild, A4 quer)</button>
+              <button id="svg" class="secondary" type="button">SVG (Vektor)</button>
+            </span>
+          </span>
         </span>
       </nav>
 
@@ -99,14 +106,8 @@
 
       <section id="result" class="card" hidden>
         <div class="panel">
-        <section class="sec">
-          <h3>Werkzeug <span class="info" tabindex="0" id="tool-info" data-tip="">i</span></h3>
-          <div class="toolbar">
-            <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
-            <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
-            <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
-            <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen</button>
-          </div>
+        <section id="sec-wall" class="sec" hidden>
+          <h3>Mauer</h3>
           <div id="walloptions" class="toolbar sub" hidden>
             <label class="field">Dicke
               <input id="wall-thickness" type="number" min="4" max="80" step="0.5" value="11.5" /> cm
@@ -120,20 +121,10 @@
             <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten <span class="info" tabindex="0" data-tip="Die neue Mauer rastet waagerecht, senkrecht oder parallel zur zuletzt angeklickten Wand ein. Umschalt zieht frei.">i</span></label>
           </div>
           <select id="add" class="full" hidden><option value="">Möbel hinzufügen …</option></select>
-          <button id="library-toggle" class="secondary full" type="button">Möbelbibliothek</button>
-          <button id="add-text" class="secondary full" type="button">Text hinzufügen</button>
-          <button id="clear-swings" class="secondary full" type="button" title="Rückt Möbel aus den Schwenkbereichen der Türen">Türbereiche freiräumen</button>
         </section>
 
         <section id="selsection" class="sec" hidden>
           <h3><span id="sel-title">Auswahl</span> <span class="info" tabindex="0" id="sel-info" data-tip="">i</span></h3>
-          <div class="toolbar actions">
-            <button id="e-rotate" class="secondary" type="button">Drehen</button>
-            <button id="e-hinge" class="secondary" type="button">Anschlag wechseln</button>
-            <button id="e-swing" class="secondary" type="button">Aufschlag wechseln</button>
-            <button id="e-entrance" class="secondary" type="button">Als Haustür festlegen</button>
-            <button id="e-remove" class="secondary" type="button">Löschen</button>
-          </div>
           <div id="textoptions" class="toolbar sub" hidden>
             <label class="field">Text <input id="t-text" type="text" class="wide" /></label>
             <div id="t-toggles" class="seg">
@@ -288,19 +279,35 @@
         </section>
 
         <section id="sec-export" class="sec fold">
-          <h3>Speichern und Export</h3>
+          <h3>Erkennung</h3>
           <div id="savebar" class="toolbar downloads" hidden>
             <button id="revert" class="secondary" type="button" title="Verwirft den gespeicherten Stand und lädt die ursprüngliche Erkennung">Erkennung wiederherstellen</button>
-          </div>
-          <div class="toolbar downloads">
-            <button id="svg" class="secondary" type="button">SVG</button>
-            <button id="png" type="button">PNG herunterladen</button>
           </div>
           <p id="cost" class="hint cost" hidden></p>
         </section>
         <p id="edithint" hidden></p>
         </div>
+        <div class="toolstrip">
+          <button class="secondary rtool" type="button" data-tool="select">Auswählen</button>
+          <button class="secondary rtool" type="button" data-tool="wall-add">Mauer einziehen</button>
+          <button class="secondary rtool" type="button" data-tool="wall-remove">Mauer entfernen</button>
+          <button class="secondary rtool" type="button" data-tool="room-split">Raum teilen</button>
+          <span class="sep"></span>
+          <button id="library-toggle" class="secondary" type="button">Möbelbibliothek</button>
+          <button id="add-text" class="secondary" type="button">Text hinzufügen</button>
+          <button id="clear-swings" class="secondary" type="button">Türbereiche freiräumen: rückt Möbel aus den Schwenkbereichen der Türen</button>
+          <span class="sep"></span>
+          <span class="info" tabindex="0" id="tool-info" data-tip="">i</span>
+        </div>
         <div class="graphicwrap">
+          <div id="selbar" class="selbar" hidden>
+            <button id="e-rotate" class="secondary" type="button">Um 90° drehen (R)</button>
+            <button id="e-dup" class="secondary" type="button">Duplizieren (Strg+D)</button>
+            <button id="e-hinge" class="secondary" type="button">Anschlag wechseln</button>
+            <button id="e-swing" class="secondary" type="button">Aufschlag wechseln</button>
+            <button id="e-entrance" class="secondary" type="button">Als Haustür festlegen</button>
+            <button id="e-remove" class="secondary" type="button">Löschen (Entf)</button>
+          </div>
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
           <div id="tracepins"></div>

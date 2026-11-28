@@ -70,7 +70,7 @@ header::after { content: ""; position: absolute; right: 8px; bottom: -4px; width
 
 /* Seitenmenü: etwas enger, damit Icon und Text in eine Zeile passen */
 @media (min-width: 900px) {
-  body.wide #result { grid-template-columns: 316px minmax(0, 1fr); }
+  body.wide #result { grid-template-columns: 316px 40px minmax(0, 1fr); }
   body.wide .panel .toolbar > button { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
 }
 

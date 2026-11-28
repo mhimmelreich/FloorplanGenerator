@@ -197,6 +197,11 @@ export class Editor {
       ui.add.value = "";
     });
     ui.rotate.addEventListener("click", () => this.rotate());
+    document.getElementById("e-dup")!.addEventListener("click", () => this.duplicate());
+    // Symbolknöpfe: Der Name steht als Tooltip am Knopf
+    for (const button of document.querySelectorAll<HTMLButtonElement>(".toolstrip button, .selbar button")) {
+      if (!button.title) button.title = button.textContent ?? "";
+    }
     ui.hinge.addEventListener("click", () => this.flipDoor("hinge"));
     ui.swing.addEventListener("click", () => this.flipDoor("swing"));
     ui.entrance.addEventListener("click", () => this.setEntrance());
@@ -714,7 +719,9 @@ export class Editor {
       this.ui.hinge.disabled = kind !== "door";
       this.ui.swing.disabled = kind !== "door";
       this.ui.entrance.disabled = kind !== "door";
-      this.ui.entrance.textContent =
+      (document.getElementById("e-dup") as HTMLButtonElement).disabled = kind !== "furniture" && kind !== "text";
+      document.getElementById("sec-wall")!.hidden = this.tool !== "wall-add" && kind !== "wall";
+      this.ui.entrance.title = this.ui.entrance.textContent =
         kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";
       this.ui.remove.disabled = !kind || kind === "label" || kind === "edge" || kind === "title" || kind === "note" || kind === "dimnote";
       this.ui.undo.disabled = !this.undoStack.length;
@@ -852,6 +859,7 @@ export class Editor {
         if (active !== z) z.value = f.height ? String(Math.round(f.height)) : "";
       }
       this.placeTrace();
+      this.placeBar();
       this.onRender?.();
     });
   }
@@ -905,6 +913,7 @@ export class Editor {
     svg.setAttribute("viewBox", `${this.base.x + this.zoom.x} ${this.base.y + this.zoom.y} ${w} ${h}`);
     this.ui.zoomReset.hidden = this.zoom.k <= 1.001;
     this.ui.zoomReset.textContent = `${Math.round(this.zoom.k * 100)} % · Ganze Seite`;
+    this.placeBar();
     this.placeTrace();
   }
 
@@ -1673,6 +1682,9 @@ export class Editor {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       event.preventDefault();
       this.undo();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      this.duplicate();
     } else if (event.key === "Delete" || event.key === "Backspace") {
       if (this.selected && this.selected.kind !== "label") {
         event.preventDefault();
@@ -1708,6 +1720,83 @@ export class Editor {
     this.selected = { kind: "furniture", index: this.plan.furniture.length - 1 };
     this.multi = [];
     this.setTool("select");
+  }
+
+  /** Setzt die Aktionsleiste unter die Auswahl. Beim Ziehen ist sie ausgeblendet. */
+  private placeBar() {
+    const bar = document.getElementById("selbar");
+    const svg = this.container.querySelector("svg");
+    const wrap = this.container.parentElement;
+    if (!bar || !svg || !wrap) return;
+    const sel = this.selected;
+    const plan = this.plan;
+    let at: Point | undefined;
+    let reach = 0;
+    if (sel && plan && this.tool === "select" && !this.drag?.moved) {
+      if (sel.kind === "furniture") {
+        const items = (this.multi.length > 1 ? this.multi : [sel.index]).map((i) => plan.furniture[i]).filter(Boolean);
+        if (items.length) {
+          at = { x: items.reduce((sum, f) => sum + f.x, 0) / items.length, y: items.reduce((sum, f) => sum + f.y, 0) / items.length };
+          reach = Math.max(...items.map((f) => Math.hypot(f.x - at!.x, f.y - at!.y) + Math.hypot(f.w, f.h) / 2));
+        }
+      } else if (sel.kind === "door" || sel.kind === "window" || sel.kind === "wall") {
+        const o = sel.kind === "door" ? plan.doors[sel.index] : sel.kind === "window" ? plan.windows[sel.index] : plan.walls[sel.index];
+        if (o) {
+          at = { x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 };
+          reach = sel.kind === "wall" ? Math.abs(o.b.y - o.a.y) / 2 + 20 : Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y);
+        }
+      } else if (sel.kind === "text") {
+        const t = plan.texts?.[sel.index];
+        if (t) {
+          at = { x: t.x, y: t.y };
+          reach = t.size;
+        }
+      }
+    }
+    const matrix = svg.getScreenCTM();
+    const usable = [...bar.querySelectorAll<HTMLButtonElement>("button")].some((b) => !b.disabled);
+    if (!at || !matrix || !usable) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const box = wrap.getBoundingClientRect();
+    const p = new DOMPoint(at.x, at.y).matrixTransform(matrix);
+    const r = reach * matrix.a;
+    const w = bar.offsetWidth;
+    const h = bar.offsetHeight;
+    let top = p.y - box.top + r + 14;
+    if (top + h > box.height - 4) top = p.y - box.top - r - h - 14;
+    bar.style.left = `${Math.max(4, Math.min(box.width - w - 4, p.x - box.left - w / 2))}px`;
+    bar.style.top = `${Math.max(4, Math.min(box.height - h - 4, top))}px`;
+  }
+
+  /** Legt eine Kopie der gewählten Möbel oder des Textes leicht versetzt daneben */
+  private duplicate() {
+    const sel = this.selected;
+    if (!sel || !this.plan) return;
+    if (sel.kind === "text" && this.plan.texts?.[sel.index]) {
+      this.remember();
+      const t = this.plan.texts[sel.index];
+      this.plan.texts.push({ ...structuredClone(t), x: t.x + 30, y: t.y + 30 });
+      this.selected = { kind: "text", index: this.plan.texts.length - 1 };
+    } else if (sel.kind === "furniture") {
+      const picked = this.multi.length > 1 ? [...this.multi] : [sel.index];
+      this.remember();
+      const start = this.plan.furniture.length;
+      // Kopien einer Gruppe bilden eine eigene Gruppe
+      const group = picked.length > 1 ? Math.max(0, ...this.plan.furniture.map((f) => f.group ?? 0)) + 1 : undefined;
+      for (const i of picked) {
+        const f = this.plan.furniture[i];
+        const copy = { ...structuredClone(f), x: f.x + 30, y: f.y + 30 };
+        if (group !== undefined && f.group !== undefined) copy.group = group;
+        else delete copy.group;
+        this.plan.furniture.push(copy);
+      }
+      this.selected = { kind: "furniture", index: start };
+      this.multi = picked.length > 1 ? picked.map((_, k) => start + k) : [];
+    } else return;
+    this.render();
   }
 
   private rotate() {

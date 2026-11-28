@@ -234,3 +234,32 @@ body { padding-bottom: 28px; }
 .mapplan path { fill: rgba(47, 127, 209, 0.28); stroke: #1f5fa6; stroke-width: 6; pointer-events: auto; }
 .mapplan path.up { fill: #d5463d; stroke: #fff; stroke-width: 3; }
 .mappin { background: #d5463d; border: 2px solid #fff; border-radius: 50%; }
+
+/* Werkzeugleiste am Plan: nur Symbole, der Name erscheint beim Überfahren */
+.toolstrip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.toolstrip button, .selbar button { width: 36px; height: 36px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; }
+.toolstrip button::before, .selbar button::before { width: 19px; height: 19px; }
+.toolstrip .sep { width: 24px; height: 1px; background: var(--line); }
+.toolstrip button.on { background: var(--accent); color: #fff; }
+#library-toggle::before, #clear-swings::before, [data-tool="room-split"]::before, #e-dup::before, #dl::before { content: ""; flex: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+#library-toggle { --ic: url("/icons/sofa.svg"); }
+#clear-swings { --ic: url("/icons/door.svg"); }
+[data-tool="room-split"] { --ic: url("/icons/split.svg"); }
+#e-dup { --ic: url("/icons/copy.svg"); }
+#dl { --ic: url("/icons/download.svg"); display: inline-flex; align-items: center; gap: 6px; }
+#dl::before { width: 17px; height: 17px; }
+@media (min-width: 900px) {
+  body.wide #result { grid-template-columns: 280px 40px minmax(0, 1fr); }
+  body.wide .toolstrip { flex-direction: column; flex-wrap: nowrap; align-self: start; margin: 0; }
+}
+/* Aktionen direkt an der Auswahl */
+.selbar { position: absolute; z-index: 4; display: flex; gap: 4px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); line-height: 1; }
+.selbar[hidden], .selbar button:disabled { display: none !important; }
+.selbar button { width: 32px; height: 32px; border-color: transparent; }
+.selbar button:hover { border-color: var(--accent); }
+.selbar #e-remove { color: #c0392b; }
+/* Herunterladen in der Menüzeile */
+.dl { position: relative; }
+.dl-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px; width: 210px; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14); }
+.dl-menu[hidden] { display: none; }
+#sec-export:not(:has(> :not(h3):not([hidden]))) { display: none; }

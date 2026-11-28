@@ -898,6 +898,13 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+// Herunterladen: kleines Menü in der Menüzeile
+$("dl").addEventListener("click", (event) => {
+  event.stopPropagation();
+  $("dl-menu").hidden = !$("dl-menu").hidden;
+});
+document.addEventListener("click", () => ($("dl-menu").hidden = true));
+
 $("svg").addEventListener("click", () => {
   download(new Blob([editor.exportSvg()], { type: "image/svg+xml" }), "exposeplan.svg");
 });
