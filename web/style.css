@@ -286,3 +286,7 @@ body { padding-bottom: 28px; }
 .ctxmenu button { text-align: left; padding: 7px 10px; font-size: 14px; border: 0; border-radius: 6px; background: none; color: var(--ink); display: flex; justify-content: space-between; gap: 16px; }
 .ctxmenu button:hover { background: #eef2f6; }
 .ctxmenu button kbd { font: inherit; color: var(--muted); font-size: 12px; }
+/* Lange Einträge kürzen, damit die Knöpfe in der Karte bleiben */
+.history ul { grid-template-columns: minmax(0, 1fr); }
+.history li { min-width: 0; }
+.history .what { min-width: 0; }
