@@ -59,7 +59,7 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   hedge: ["Hecke", 200, 50],
 };
 
-type Tool = "select" | "wall-add" | "wall-remove" | "room-split" | "trace";
+type Tool = "select" | "wall-add" | "wall-remove" | "room-split" | "door-add" | "window-add" | "trace";
 type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
@@ -68,6 +68,8 @@ const HINTS: Record<Tool, string> = {
   "wall-add":
     "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
+  "door-add": "Klicke auf die Wand, in die die Tür soll. Sie richtet sich an der Wand aus und schlägt in den Raum auf, auf dessen Seite du klickst. Danach lässt sie sich verschieben, in der Breite ändern und umschlagen.",
+  "window-add": "Klicke auf die Wand, in die das Fenster soll. Es richtet sich an der Wand aus. Danach lässt es sich verschieben und in der Breite ändern.",
   "room-split":
     "Ziehe eine Linie quer durch einen Raum, dort wo der neue Bereich beginnt, zum Beispiel zwischen Wohnen und offener Küche. Der Raum wird an der Linie geteilt, ohne dass eine Wand entsteht. Der neue Teil bekommt einen eigenen Namen und eine eigene Fläche. Ein frei gesetzter Text im neuen Teil wird als Raumname übernommen. Umschalt zieht frei.",
   trace:
@@ -1378,6 +1380,10 @@ export class Editor {
         if (!sel && this.zoom.k > 1) this.pan = { cx: event.clientX, cy: event.clientY, x: this.zoom.x, y: this.zoom.y };
       }
     } else {
+      if (this.tool === "door-add" || this.tool === "window-add") {
+        this.addOpening(this.tool === "door-add" ? "door" : "window", p);
+        return;
+      }
       const remove = this.tool === "wall-remove";
       const split = this.tool === "room-split";
       this.guide = { a: p, b: p, remove, split, thickness: split ? 5 : remove ? undefined : this.thickness() };
@@ -1771,7 +1777,7 @@ export class Editor {
     }
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
-    const tool = plain ? ({ a: "select", m: "wall-add", e: "wall-remove", g: "room-split" } as Record<string, Tool>)[event.key.toLowerCase()] : undefined;
+    const tool = plain ? ({ a: "select", m: "wall-add", e: "wall-remove", g: "room-split", d: "door-add", f: "window-add" } as Record<string, Tool>)[event.key.toLowerCase()] : undefined;
     if (tool) {
       this.setTool(tool);
       return;
