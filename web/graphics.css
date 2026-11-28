@@ -37,6 +37,7 @@ header::after { content: ""; position: absolute; right: 8px; bottom: -4px; width
 #e-undo { --ic: url("/icons/undo.svg"); }
 [data-tool="wall-add"] { --ic: url("/icons/wall-add.svg"); }
 [data-tool="wall-remove"] { --ic: url("/icons/wall-remove.svg"); }
+[data-tool="body-add"] { --ic: url("/icons/shaft.svg"); }
 #add-text { --ic: url("/icons/text.svg"); }
 #e-rotate { --ic: url("/icons/rotate.svg"); }
 #e-hinge { --ic: url("/icons/swap.svg"); }

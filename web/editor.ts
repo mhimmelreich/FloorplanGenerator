@@ -47,7 +47,7 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   balcony_table: ["Balkontisch", 70, 70],
   balcony_chair: ["Balkonstuhl", 50, 50],
   flower_box: ["Blumenkasten", 60, 16],
-  shaft: ["Baukörper (Schacht, Pfeiler, Säule)", 40, 40],
+  shaft: ["Baukörper", 40, 40],
   stairs_straight: ["Treppe gerade", 100, 280],
   stairs_winder_left: ["Treppe gewendelt, Antritt links", 100, 300],
   stairs_winder_right: ["Treppe gewendelt, Antritt rechts", 100, 300],
@@ -59,7 +59,7 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   hedge: ["Hecke", 200, 50],
 };
 
-type Tool = "select" | "wall-add" | "wall-remove" | "room-split" | "door-add" | "window-add" | "trace";
+type Tool = "select" | "wall-add" | "wall-remove" | "body-add" | "room-split" | "door-add" | "window-add" | "trace";
 type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
@@ -68,6 +68,8 @@ const HINTS: Record<Tool, string> = {
   "wall-add":
     "Beginne auf einer vorhandenen Wand und ziehe in ihrer Richtung weiter: Die neue Mauer übernimmt Dicke und Flucht. Quer dazu gezogen gilt die eingestellte Dicke. Ein Klick auf eine Wand übernimmt nur ihre Dicke. Beim Ziehen gilt: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Alt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
+  "body-add":
+    "Ziehe im Plan ein Rechteck auf, zum Beispiel in einer Raumecke: Es entsteht ein Baukörper in Wandfarbe auf Raumhöhe, etwa ein Schacht, Schornstein, Pfeiler oder eine Säule. Ein Klick setzt ihn mit 25 × 25 cm. Er legt sich an nahe Wände an, Alt hebt das auf. Form und Aussparung stellst du danach links ein.",
   "door-add": "Klicke auf die Wand, in die die Tür soll. Sie richtet sich an der Wand aus und schlägt in den Raum auf, auf dessen Seite du klickst. Danach lässt sie sich verschieben, in der Breite ändern und umschlagen.",
   "window-add": "Klicke auf die Wand, in die das Fenster soll. Es richtet sich an der Wand aus. Danach lässt es sich verschieben und in der Breite ändern.",
   "room-split":
@@ -1094,6 +1096,8 @@ export class Editor {
     return groupFrame(this.multi.map((i) => this.plan!.furniture[i]), this.multiRot);
   }
 
+  /** Baukörper, der gerade aufgezogen wird */
+  private bodyDraw?: { start: Point; index: number; free?: boolean };
   private wallFree?: { key: string; free: Set<string> };
 
   /** Erkannte Wand an einer Raumkante: `side` zeigt von der Kante in den eigenen Raum (quer zur Kante, ±1). */
@@ -1660,6 +1664,13 @@ export class Editor {
         this.addOpening(this.tool === "door-add" ? "door" : "window", p);
         return;
       }
+      if (this.tool === "body-add") {
+        // Baukörper aufziehen: Er entsteht sofort und wächst mit dem Zug
+        this.remember();
+        this.plan!.furniture.push({ type: "shaft", x: p.x, y: p.y, w: 1, h: 1, rotation: 0, entry: 0, down: false, hole: "rect" });
+        this.bodyDraw = { start: p, index: this.plan!.furniture.length - 1 };
+        return;
+      }
       const remove = this.tool === "wall-remove";
       const split = this.tool === "room-split";
       this.guide = { a: p, b: p, remove, split, thickness: split ? 5 : remove ? undefined : this.thickness() };
@@ -1750,6 +1761,17 @@ export class Editor {
       return;
     }
     if (this.tool === "wall-add") this.showWallTip(event, p);
+    if (this.bodyDraw) {
+      const f = this.plan!.furniture[this.bodyDraw.index];
+      const a = this.bodyDraw.start;
+      f.w = Math.max(1, Math.round(Math.abs(p.x - a.x)));
+      f.h = Math.max(1, Math.round(Math.abs(p.y - a.y)));
+      f.x = a.x + (Math.sign(p.x - a.x) || 1) * (f.w / 2);
+      f.y = a.y + (Math.sign(p.y - a.y) || 1) * (f.h / 2);
+      this.bodyDraw.free = event.altKey;
+      this.render();
+      return;
+    }
     // Zeigt an, dass sich die Wand unter dem Zeiger greifen und verschieben lässt
     if (this.tool === "select" && !this.drag && !this.guide) {
       this.container.style.cursor = this.hit(p)?.kind === "edge" ? "move" : "default";
@@ -2012,6 +2034,24 @@ export class Editor {
   }
 
   private up() {
+    if (this.bodyDraw && this.plan) {
+      const draw = this.bodyDraw;
+      this.bodyDraw = undefined;
+      const f = this.plan.furniture[draw.index];
+      if (f.w < 8 || f.h < 8) {
+        // Nur geklickt: übliches Maß eines Schachts, mittig auf dem Klick
+        f.w = 25;
+        f.h = 25;
+        f.x = draw.start.x;
+        f.y = draw.start.y;
+      }
+      if (!draw.free) this.snapToWalls(f, snapEdges(this.plan));
+      f.x = Math.round(f.x * 2) / 2;
+      f.y = Math.round(f.y * 2) / 2;
+      this.setTool("select");
+      this.selected = { kind: "furniture", index: draw.index };
+      this.note("Baukörper angelegt. Form und Aussparung stellst du links ein.");
+    }
     this.others = undefined;
     this.pinDrag = undefined;
     this.pan = undefined;
@@ -2117,7 +2157,7 @@ export class Editor {
     }
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
-    const tool = plain ? ({ a: "select", m: "wall-add", e: "wall-remove", g: "room-split", d: "door-add", f: "window-add" } as Record<string, Tool>)[event.key.toLowerCase()] : undefined;
+    const tool = plain ? ({ a: "select", m: "wall-add", e: "wall-remove", s: "body-add", g: "room-split", d: "door-add", f: "window-add" } as Record<string, Tool>)[event.key.toLowerCase()] : undefined;
     if (tool) {
       this.setTool(tool);
       return;
