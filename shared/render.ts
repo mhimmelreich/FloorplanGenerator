@@ -493,9 +493,10 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   const doors = plan.doors
     .map((door) => ({ door, o: geo.fitOpening(door.a, door.b) }))
     .filter((x): x is { door: Door; o: Opening } => !!x.o);
-  const windows = plan.windows
-    .map((w) => geo.fitOpening(w.a, w.b))
-    .filter((o): o is Opening => !!o);
+  const windowList = plan.windows
+    .map((w) => ({ o: geo.fitOpening(w.a, w.b), depth: w.depth ?? 0 }))
+    .filter((x): x is { o: Opening; depth: number } => !!x.o);
+  const windows = windowList.map((x) => x.o);
   const passages = plan.passages
     .map((p) => geo.fitOpening(p.a, p.b))
     .filter((o): o is Opening => !!o);
@@ -606,18 +607,23 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   );
   for (const f of plan.furniture) if (f.type === "shaft") out.push(drawFurniture(f));
 
-  // Fenster
-  for (const o of windows) {
+  // Fenster. Schlanke Verglasungen (Wintergarten) sitzen an der Außenkante, der Boden läuft bis dorthin.
+  for (const { o, depth } of windowList) {
     const hl = o.length / 2;
-    const ht = Math.min(o.thickness / 2, 9);
+    const slim = depth > 0 && depth < o.thickness - 1;
+    const ht = slim ? depth / 2 : Math.min(o.thickness / 2, 9);
+    const inside = [1, -1].filter((s) => sideRoom(o, s));
+    const cy = slim && inside.length === 1 ? -inside[0] * (o.thickness / 2 - ht) : 0;
     const tr = `matrix(${n(o.d.x)} ${n(o.d.y)} ${n(o.nrm.x)} ${n(o.nrm.y)} ${n(o.c.x)} ${n(o.c.y)})`;
     const post = (x: number) =>
-      `<rect x="${n(x - 5)}" y="${n(-ht)}" width="10" height="${n(ht * 2)}" fill="#fff" stroke="#b5b2ad" stroke-width="0.8"/>`;
+      `<rect x="${n(x - 5)}" y="${n(cy - ht)}" width="10" height="${n(ht * 2)}" fill="#fff" stroke="#b5b2ad" stroke-width="0.8"/>`;
+    const glass = Math.min(4, ht * 0.8);
+    if (slim) out.push(`<path d="${part(o, -o.thickness / 2 - 1, o.thickness / 2 + 1)}" ${floorFill(sideRoom(o, inside[0] ?? 1))}/>`);
     out.push(
       `<g transform="${tr}">` +
-        `<rect x="${n(-hl)}" y="${n(-o.thickness / 2)}" width="${n(o.length)}" height="${n(o.thickness)}" fill="#f7f7f6"/>` +
-        `<rect x="${n(-hl)}" y="${n(-ht)}" width="${n(o.length)}" height="${n(ht * 2)}" fill="#fff" stroke="#b5b2ad" stroke-width="0.8"/>` +
-        `<rect x="${n(-hl + 5)}" y="-2" width="${n(o.length - 10)}" height="4" fill="#bfe3ea" stroke="#9fc4cc" stroke-width="0.5"/>` +
+        (slim ? "" : `<rect x="${n(-hl)}" y="${n(-o.thickness / 2)}" width="${n(o.length)}" height="${n(o.thickness)}" fill="#f7f7f6"/>`) +
+        `<rect x="${n(-hl)}" y="${n(cy - ht)}" width="${n(o.length)}" height="${n(ht * 2)}" fill="#fff" stroke="#b5b2ad" stroke-width="0.8"/>` +
+        `<rect x="${n(-hl + 5)}" y="${n(cy - glass / 2)}" width="${n(o.length - 10)}" height="${n(glass)}" fill="#bfe3ea" stroke="#9fc4cc" stroke-width="0.5"/>` +
         post(-hl + 5) +
         post(hl - 5) +
         (o.length > 150 ? post(0) : "") +

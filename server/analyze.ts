@@ -40,6 +40,7 @@ Rote Kreise mit weißer Nummer im Bild gehören nicht zum Plan. Der Nutzer hat s
   - "none": Ist kein Symbol eingezeichnet, schlägt die Tür in den größeren Raum auf, bei Bad und WC in den Flur, und der Anschlag liegt an der Seite der nächsten Querwand.
 - "swingInto" ist der Raum, in dem das Symbol (Bogen oder Dreieck) liegt.
 - Fenster sitzen in Außenwänden. Übliche Brüstungsfenster sind im Plan als schmale Doppellinie in der Wand gezeichnet.
+- Verglasungen von Wintergärten, Glasfassaden und Glasschiebewänden sind deutlich schlanker als gemauerte Wände: Im Plan ist dort keine dicke Wand gezeichnet, sondern nur ein dünnes Profil. Gib sie als Fenster an und trage in "depth" die Bautiefe des Profils in cm ein (üblich 6 bis 12). Bei normalen Fenstern in gemauerten Wänden ist "depth" 0.
 - Türen und Fenster bekommen ihre Originalmaße aus dem Plan, keine Standardbreiten. Trage in "width" die vermaßte Breite der Öffnung in cm ein und lege "a" und "b" genau in diesem Abstand an die im Plan gezeichnete Stelle:
   - Türen sind meist direkt an der Tür als Breite/Höhe beschriftet, zum Beispiel "88⁵/2.01" oder "88,5/201" (88,5 cm breit), "76/2.01", "101/2.135". Eine hochgestellte 5 bedeutet einen halben Zentimeter. Übliche Rohbaubreiten sind 63,5, 76, 88,5 und 101.
   - Fensterbreiten stehen in der Maßkette vor der Außenwand, oft als zwei Zahlen übereinander (oben die Breite, darunter die Höhe, zum Beispiel 126 über 126) zwischen den Maßen der Wandpfeiler. Nimm die Breite und kontrolliere mit den Pfeilermaßen daneben, dass das Fenster an der richtigen Stelle sitzt.

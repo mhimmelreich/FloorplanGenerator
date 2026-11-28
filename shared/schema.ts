@@ -106,6 +106,8 @@ export const Window = z.object({
   width: z
     .number()
     .describe("Breite der Fensteröffnung in cm laut Maßkette im Plan (z. B. 126). 0, wenn kein Maß lesbar ist."),
+  /** Bautiefe schlanker Verglasungen in cm (Wintergarten, Glasfassade). Fehlt sie oder ist sie 0, gilt die normale Laibung. */
+  depth: z.number().optional(),
 });
 
 export const Passage = z.object({
@@ -286,4 +288,13 @@ export function upgradePlan(raw: unknown): FloorPlan {
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, dimNote: true, texts: true, compass: true }).extend({
-  rooms: z.array(Room.omit({ style: true, floor: true })), furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });
+  rooms: z.array(Room.omit({ style: true, floor: true })), windows: z.array(
+    Window.extend({
+      depth: z
+        .number()
+        .describe(
+          "Bautiefe der Verglasung in cm, wenn das Fenster deutlich schlanker ist als eine gemauerte Fensterlaibung, zum Beispiel Wintergarten, Glasfassade oder Glasschiebewand (üblich 6 bis 12). Bei normalen Fenstern in gemauerten Wänden 0.",
+        ),
+    }),
+  ),
+  furniture: z.array(Furniture.omit({ group: true, flues: true, flueSize: true, open: true, stair: true, slab: true, rail: true })) });

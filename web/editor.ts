@@ -409,6 +409,15 @@ export class Editor {
       f.entry = Math.min(400, Math.max(0, value));
       this.render();
     });
+    document.getElementById("w-depth")!.addEventListener("change", (e) => {
+      const win = this.selected?.kind === "window" ? this.plan?.windows[this.selected.index] : undefined;
+      if (!win) return;
+      this.remember();
+      const value = Math.max(0, Math.min(60, Number((e.target as HTMLInputElement).value) || 0));
+      if (value) win.depth = value;
+      else delete win.depth;
+      this.render();
+    });
     ui.doorW.addEventListener("change", () => {
       const d = this.opening();
       const value = Number(ui.doorW.value);
@@ -724,6 +733,10 @@ export class Editor {
       }
       const door = this.opening();
       this.ui.doorOptions.hidden = !door;
+      const win = this.selected?.kind === "window" ? this.plan.windows[this.selected.index] : undefined;
+      const depth = document.getElementById("w-depth") as HTMLInputElement;
+      document.getElementById("w-depth-field")!.hidden = !win;
+      if (win && document.activeElement !== depth) depth.value = String(win.depth ?? 0);
       if (door && document.activeElement !== this.ui.doorW) {
         this.ui.doorW.value = String(Math.round(Math.hypot(door.b.x - door.a.x, door.b.y - door.a.y) * 2) / 2);
       }
