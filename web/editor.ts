@@ -1302,6 +1302,35 @@ export class Editor {
    * Lässt eine neue Mauer an vorhandenen Wänden einrasten: Das Ende schließt an eine Wand kurz davor an,
    * und die Längskanten legen sich bündig an Wandkanten in der Nähe (sofern die Achse nicht schon übernommen ist).
    */
+  /** Lage der Wandkanten quer zur Achse a-b (Abstand von der Achse), gesucht hinter beiden Enden und entlang der Mauer. */
+  private wallFaces(probe: ReturnType<typeof wallProbe>, a: Point, b: Point, range: number): number[] {
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const n = { x: -d.y, y: d.x };
+    const at = (along: number, side: number) => ({ x: a.x + d.x * along + n.x * side, y: a.y + d.y * along + n.y * side });
+    const faces: number[] = [];
+    const scan = (along: number) => {
+      let prev = probe.isWall(at(along, -range - 0.5));
+      for (let side = -range; side <= range; side += 0.5) {
+        const now = probe.isWall(at(along, side));
+        if (now !== prev) faces.push(side - 0.25);
+        prev = now;
+      }
+    };
+    const reach = (from: number, sign: number) => {
+      for (let t = 0; t <= 30; t += 0.5) if (probe.isWall(at(from + sign * t, 0))) return t;
+      return undefined;
+    };
+    const ahead = reach(len, 1);
+    const behind = reach(0, -1);
+    for (const depth of [3, 20, 40, 60]) {
+      if (ahead !== undefined) scan(len + ahead + depth);
+      if (behind !== undefined) scan(-behind - depth);
+    }
+    scan(len / 2);
+    return faces;
+  }
+
   private snapGuide(g: NonNullable<Editor["guide"]>, axisFixed: boolean) {
     this.snapWall(g, g.probe!, { lateral: !axisFixed, a: axisFixed ? "keep" : "extend", b: "extend" });
   }
@@ -1771,7 +1800,13 @@ export class Editor {
         } else {
           // Längsseite ziehen ändert die Dicke, die gegenüberliegende Kante bleibt stehen
           const sign = h.key === "l" ? -1 : 1;
-          const s = ((p.x - h.a.x) * n.x + (p.y - h.a.y) * n.y) * sign;
+          let s = ((p.x - h.a.x) * n.x + (p.y - h.a.y) * n.y) * sign;
+          // Die gezogene Seite rastet auf Wandkanten in der Nähe ein, darüber hinaus zieht man einfach weiter
+          if (!event.shiftKey) {
+            const faces = this.wallFaces(this.othersProbe(w), h.a, h.b, 90);
+            const near = faces.map((f) => f * sign).filter((f) => Math.abs(f - s) <= 6).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0];
+            if (near !== undefined) s = near;
+          }
           const thickness = Math.min(80, Math.max(4, Math.round((s + h.thickness / 2) * 2) / 2));
           const shift = ((thickness - h.thickness) / 2) * sign;
           w.thickness = thickness;
