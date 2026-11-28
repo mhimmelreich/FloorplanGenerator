@@ -347,7 +347,17 @@
           <button id="sun-play" class="secondary" type="button">Tag abspielen</button>
           <span id="sun-info" class="minihint"></span>
         </div>
-        <div id="stage3d" class="stage3d"></div>
+        <div class="stagewrap">
+          <div id="stage3d" class="stage3d"></div>
+          <div id="pick3d" class="pick3d" hidden>
+            <div class="pick3d-head"><strong id="pick3d-name"></strong> <span class="info" tabindex="0" data-tip="Ein Klick auf ein Objekt wählt es aus. Höhe, Breite, Tiefe und Winkel gelten sofort, auch im Grundriss. Ein leeres Feld Höhe nimmt die übliche Höhe. Ein Klick ins Leere hebt die Auswahl auf.">i</span></div>
+            <label class="field">Höhe <input id="pick3d-z" type="number" min="1" max="400" step="1" /> cm</label>
+            <label class="field">Breite <input id="pick3d-w" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label class="field">Tiefe <input id="pick3d-h" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label class="field">Winkel <input id="pick3d-rot" type="number" min="-360" max="360" step="5" /> °</label>
+            <button id="pick3d-remove" class="secondary" type="button">Löschen</button>
+          </div>
+        </div>
       </section>
     </main>
     <footer class="statusleiste"><span></span><span id="status-copy"></span><span id="status-version" class="version"></span></footer>

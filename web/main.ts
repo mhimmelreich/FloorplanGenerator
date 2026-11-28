@@ -2,7 +2,7 @@ import { initAccount } from "./account.ts";
 import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { FloorPlan } from "../shared/schema.ts";
-import { Editor } from "./editor.ts";
+import { CATALOG, Editor } from "./editor.ts";
 import { initLibrary } from "./library.ts";
 import { clearDoorSwings } from "../shared/render.ts";
 import { initMap } from "./map.ts";
@@ -163,12 +163,72 @@ sunPlay.addEventListener("click", () => {
   }, 120);
 });
 
+// Auswahl in 3D: Felder für das angeklickte Objekt
+let picked3d: number | undefined;
+function showPick3d(index: number | undefined) {
+  const f = index === undefined ? undefined : editor.currentPlan()?.furniture[index];
+  picked3d = f ? index : undefined;
+  $("pick3d").hidden = !f;
+  if (!f || index === undefined) return;
+  $("pick3d-name").textContent = CATALOG[f.type][0];
+  const set = (id: string, value: string) => {
+    const input = $<HTMLInputElement>(id);
+    if (document.activeElement !== input) input.value = value;
+  };
+  const stair = f.type.startsWith("stairs");
+  $<HTMLInputElement>("pick3d-z").disabled = stair;
+  set("pick3d-z", f.height ? String(Math.round(f.height)) : "");
+  $<HTMLInputElement>("pick3d-z").placeholder = stair ? "–" : String(view3d?.heightOf(index) || "auto");
+  set("pick3d-w", String(Math.round(f.w)));
+  set("pick3d-h", String(Math.round(f.h)));
+  set("pick3d-rot", String(Math.round(f.rotation)));
+}
+/** Übernimmt eine Änderung aus 3D in den Plan und baut die Ansicht neu, ohne die Kamera zu bewegen */
+function change3d(apply: (f: FloorPlan["furniture"][number], plan: FloorPlan) => void) {
+  const index = picked3d;
+  if (index === undefined || !editor.currentPlan()?.furniture[index]) return;
+  editor.change((plan) => apply(plan.furniture[index], plan));
+  refresh3d();
+}
+function refresh3d() {
+  const plan = editor.currentPlan();
+  if (!plan || !view3d || tab !== "3d") return;
+  view3d.setPlan(plan, true);
+  showPick3d(picked3d);
+}
+const num3d = (id: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number($<HTMLInputElement>(id).value) || lo));
+$("pick3d-z").addEventListener("change", () =>
+  change3d((f) => {
+    const value = Number($<HTMLInputElement>("pick3d-z").value);
+    if (value > 0) f.height = Math.min(400, value);
+    else delete f.height;
+  }),
+);
+$("pick3d-w").addEventListener("change", () => change3d((f) => (f.w = num3d("pick3d-w", 5, 1000))));
+$("pick3d-h").addEventListener("change", () => change3d((f) => (f.h = num3d("pick3d-h", 5, 1000))));
+$("pick3d-rot").addEventListener("change", () => change3d((f) => (f.rotation = ((Math.round(Number($<HTMLInputElement>("pick3d-rot").value) || 0) % 360) + 360) % 360)));
+$("pick3d-remove").addEventListener("click", () => {
+  const index = picked3d;
+  if (index === undefined) return;
+  editor.change((plan) => plan.furniture.splice(index, 1));
+  view3d?.pick(undefined);
+  showPick3d(undefined);
+  refresh3d();
+});
+// Rückgängig wirkt auch in der 3D-Ansicht
+$("e-undo").addEventListener("click", () => setTimeout(refresh3d, 0));
+
 /** Lädt die 3D-Ansicht erst bei Bedarf und zeigt den aktuellen Bearbeitungsstand. */
 async function open3d() {
   const plan = editor.currentPlan();
   if (!plan) return;
   try {
-    view3d ??= new (await import("./view3d.ts")).View3D($("stage3d"));
+    if (!view3d) {
+      view3d = new (await import("./view3d.ts")).View3D($("stage3d"));
+      view3d.onPick = showPick3d;
+    }
+    view3d.pick(undefined);
+    showPick3d(undefined);
     view3d.setPlan(plan);
     updateSun();
     if (tab === "3d") view3d.start();

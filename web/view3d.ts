@@ -104,6 +104,8 @@ export class View3D {
   private center = new THREE.Vector3();
   private size = 10;
   private north = 0;
+  /** Nordpfeil über der Ansicht, er dreht sich mit der Kamera */
+  private compass = document.createElement("div");
   private sunDate?: Date;
 
   constructor(private readonly container: HTMLElement) {
@@ -112,6 +114,13 @@ export class View3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene.background = new THREE.Color(0xf1efea);
     container.append(this.renderer.domElement);
+    container.style.position = "relative";
+    this.watchClicks();
+    this.compass.className = "compass3d";
+    this.compass.hidden = true;
+    this.compass.innerHTML =
+      '<svg viewBox="-50 -50 100 100" aria-label="Norden"><circle r="34" fill="#fff" fill-opacity="0.85" stroke="#3a3a3a" stroke-width="2.5"/><g class="needle"><path d="M0 -30L11 14L0 6L-11 14Z" fill="#c0392b"/><text y="-36" text-anchor="middle" font-size="17" font-weight="700" fill="#3a3a3a">N</text></g></svg>';
+    container.append(this.compass);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
@@ -128,6 +137,16 @@ export class View3D {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Richtet den Nordpfeil so aus, wie Norden aus der aktuellen Blickrichtung auf dem Bildschirm liegt */
+  private turnCompass() {
+    if (this.compass.hidden) return;
+    const n = (this.north * Math.PI) / 180;
+    const a = this.center.clone().project(this.camera);
+    const b = this.center.clone().add(new THREE.Vector3(Math.sin(n), 0, -Math.cos(n)).multiplyScalar(this.size * 0.2)).project(this.camera);
+    const angle = (Math.atan2((b.x - a.x) * this.camera.aspect, b.y - a.y) * 180) / Math.PI;
+    this.compass.querySelector<SVGGElement>(".needle")!.setAttribute("transform", `rotate(${angle.toFixed(1)})`);
+  }
+
   start() {
     if (this.running) return;
     this.running = true;
@@ -136,6 +155,7 @@ export class View3D {
       if (!this.running) return;
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
+      this.turnCompass();
       this.frame = requestAnimationFrame(loop);
     };
     loop();
@@ -146,7 +166,59 @@ export class View3D {
     cancelAnimationFrame(this.frame);
   }
 
-  setPlan(plan: FloorPlan) {
+  /** Wird gerufen, wenn ein Möbel angeklickt wurde (Index im Plan) oder die Auswahl endet */
+  onPick?: (index: number | undefined) => void;
+  private picked?: number;
+  private mark?: THREE.BoxHelper;
+  private items: THREE.Object3D[] = [];
+
+  /** Markiert ein Möbel mit einem Rahmen */
+  pick(index: number | undefined) {
+    this.picked = index;
+    if (this.mark) {
+      this.mark.removeFromParent();
+      this.mark.geometry.dispose();
+      this.mark = undefined;
+    }
+    const item = index === undefined ? undefined : this.items[index];
+    if (!item) return;
+    this.mark = new THREE.BoxHelper(item, 0x2f7fd1);
+    this.scene.add(this.mark);
+  }
+
+  /** Aktuelle Höhe eines Möbels in cm */
+  heightOf(index: number): number {
+    const item = this.items[index];
+    return item ? Math.round(new THREE.Box3().setFromObject(item).max.y / M) : 0;
+  }
+
+  private watchClicks() {
+    const el = this.renderer.domElement;
+    let down: { x: number; y: number } | undefined;
+    el.addEventListener("pointerdown", (event) => (down = { x: event.clientX, y: event.clientY }));
+    el.addEventListener("pointerup", (event) => {
+      const from = down;
+      down = undefined;
+      // Nur ein Klick ohne Ziehen wählt aus, Ziehen dreht die Ansicht
+      if (!from || event.button !== 0 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4) return;
+      const box = el.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1), this.camera);
+      let found: number | undefined;
+      for (const hit of ray.intersectObjects(this.items, true)) {
+        let o: THREE.Object3D | null = hit.object;
+        while (o && o.userData.furniture === undefined) o = o.parent;
+        if (o) {
+          found = o.userData.furniture as number;
+          break;
+        }
+      }
+      this.pick(found);
+      this.onPick?.(found);
+    });
+  }
+
+  setPlan(plan: FloorPlan, keepView = false) {
     if (this.model) {
       this.scene.remove(this.model);
       this.model.traverse((o) => {
@@ -208,8 +280,15 @@ export class View3D {
       }
     }
 
+    this.items = [];
     for (const f of plan.furniture) {
+      const before = model.children.length;
       this.furniture(f, model, plan.look);
+      if (model.children.length > before) {
+        const made = model.children[model.children.length - 1];
+        made.userData.furniture = this.items.length;
+        this.items.push(made);
+      } else this.items.push(new THREE.Group());
       // Eigene Höhe: Das fertige Möbel wird vom Boden aus auf die gewünschte Höhe gestreckt
       const built = model.children[model.children.length - 1];
       if (f.height && f.height > 0 && built && !f.type.startsWith("stairs")) {
@@ -253,7 +332,12 @@ export class View3D {
     this.center = center;
     this.size = size;
     this.north = plan.compass?.north ?? 0;
+    this.compass.hidden = !plan.compass;
     this.applySun();
+    if (this.picked !== undefined && this.picked >= this.items.length) this.picked = undefined;
+    model.updateMatrixWorld(true);
+    this.pick(this.picked);
+    if (keepView) return;
 
     this.controls.target.copy(center);
     this.camera.position.copy(center).add(new THREE.Vector3(size * 0.08, size * 1.05, size * 0.6));

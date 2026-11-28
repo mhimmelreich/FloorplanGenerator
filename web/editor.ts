@@ -713,6 +713,8 @@ export class Editor {
     if (!this.plan) return;
     this.remember();
     apply(this.plan);
+    if (this.selected?.kind === "furniture" && !this.plan.furniture[this.selected.index]) this.selected = undefined;
+    this.multi = this.multi.filter((i) => this.plan!.furniture[i]);
     this.render();
   }
 
