@@ -144,6 +144,10 @@ export const Banner = z.object({
   x: z.number(),
   y: z.number(),
   size: z.number(),
+  /** Breite des Farbfeldes als Vielfaches der Höhe, ohne Angabe quadratisch */
+  width: z.number().optional(),
+  /** Mitte und Höhe des Logos in Anteilen der Bannerhöhe, ohne Angabe mittig im Quadrat */
+  logo: z.object({ x: z.number(), y: z.number(), size: z.number() }).optional(),
   texts: z.array(
     z.object({ text: z.string(), x: z.number(), y: z.number(), size: z.number(), color: z.string(), font: z.string() }),
   ),

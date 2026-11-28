@@ -804,7 +804,9 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     const H = banner.size * pageW;
     const X = vx + banner.x * pageW;
     const Y = vy + banner.y * pageH;
-    const s = H * 0.68;
+    const W = H * (banner.width ?? 1);
+    const logo = banner.logo ?? { x: 0.5, y: 0.5, size: 0.68 };
+    const s = H * logo.size;
     const fonts = options.fonts ?? {};
     if (options.embedFonts) {
       const used = [...new Set(banner.texts.map((t) => t.font))].filter((id) => fonts[id]);
@@ -813,9 +815,9 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
       }
     }
     out.push(
-      `<g data-banner="block"><rect data-banner="box" x="${n(X)}" y="${n(Y)}" width="${n(H)}" height="${n(H)}" fill="${esc(banner.color)}"/>` +
+      `<g data-banner="block"><rect data-banner="box" x="${n(X)}" y="${n(Y)}" width="${n(W)}" height="${n(H)}" fill="${esc(banner.color)}"/>` +
         `<filter id="fp-white" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>` +
-        `<g filter="url(#fp-white)" data-banner="box"><svg x="${n(X + (H - s) / 2)}" y="${n(Y + (H - s) / 2)}" width="${n(s)}" height="${n(s)}" viewBox="${banner.viewBox.map(n).join(" ")}" overflow="visible">${banner.svg}</svg></g>`,
+        `<g filter="url(#fp-white)" data-banner="box"><svg x="${n(X + logo.x * H - s / 2)}" y="${n(Y + logo.y * H - s / 2)}" width="${n(s)}" height="${n(s)}" viewBox="${banner.viewBox.map(n).join(" ")}" overflow="visible">${banner.svg}</svg></g>`,
     );
     banner.texts.forEach((t, i) => {
       // Fehlt die Schrift noch, wenigstens fett oder kursiv nach dem Namen
@@ -829,7 +831,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     out.push(`</g>`);
     const pick = options.selected;
     const dash = `fill="none" stroke="#2f7fd1" stroke-width="${n(u * 0.16)}" stroke-dasharray="${n(u * 0.6)} ${n(u * 0.4)}"`;
-    if (pick?.kind === "banner") out.push(`<rect x="${n(X - u * 0.3)}" y="${n(Y - u * 0.3)}" width="${n(H + u * 0.6)}" height="${n(H + u * 0.6)}" ${dash}/>`);
+    if (pick?.kind === "banner") out.push(`<rect x="${n(X - u * 0.3)}" y="${n(Y - u * 0.3)}" width="${n(W + u * 0.6)}" height="${n(H + u * 0.6)}" ${dash}/>`);
     const t = pick?.kind === "bannertext" ? banner.texts[pick.index] : undefined;
     if (t) out.push(`<line x1="${n(X + t.x * H)}" y1="${n(Y + t.y * H + t.size * H * 0.22)}" x2="${n(X + t.x * H + t.text.length * t.size * H * 0.5)}" y2="${n(Y + t.y * H + t.size * H * 0.22)}" ${dash}/>`);
   }

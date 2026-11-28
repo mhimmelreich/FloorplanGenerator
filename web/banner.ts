@@ -12,6 +12,8 @@ export function initBanner(editor: Editor) {
   const name = $<HTMLInputElement>("banner-name");
   const size = $<HTMLInputElement>("banner-size");
   const color = $<HTMLInputElement>("banner-color");
+  const width = $<HTMLInputElement>("banner-width");
+  const logo = $<HTMLInputElement>("banner-logo");
   const rows = $("banner-texts");
   const status = $("banner-status");
   let templates: { id: string; banner: Banner }[] = [];
@@ -148,6 +150,14 @@ export function initBanner(editor: Editor) {
     editor.editBanner((plan) => (plan.banner!.size = value));
   });
   color.addEventListener("change", () => editor.editBanner((plan) => (plan.banner!.color = color.value)));
+  width.addEventListener("change", () => {
+    const value = Math.max(100, Math.min(600, Number(width.value) || 100)) / 100;
+    editor.editBanner((plan) => (plan.banner!.width = value));
+  });
+  logo.addEventListener("change", () => {
+    const value = Math.max(5, Math.min(100, Number(logo.value) || 68)) / 100;
+    editor.editBanner((plan) => (plan.banner!.logo = { x: 0.5, y: 0.5, ...plan.banner!.logo, size: value }));
+  });
 
   $("banner-addtext").addEventListener("click", () => {
     const b = current();
@@ -203,6 +213,8 @@ export function initBanner(editor: Editor) {
     if (active !== name) name.value = b.name;
     if (active !== size) size.value = String(Math.round(b.size * 1000) / 10);
     if (active !== color) color.value = b.color;
+    if (active !== width) width.value = String(Math.round((b.width ?? 1) * 100));
+    if (active !== logo) logo.value = String(Math.round((b.logo?.size ?? 0.68) * 100));
     // Zeilen nur neu aufbauen, wenn sich ihre Anzahl oder die Schriftliste ändert
     const key = `${b.texts.length}|${fonts.join(",")}`;
     if (key !== built) {
