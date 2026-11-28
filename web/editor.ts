@@ -458,6 +458,9 @@ export class Editor {
       else if (kind === "door") items.push(["Anschlag wechseln", "", () => ui.hinge.click()], ["Aufschlag wechseln", "", () => ui.swing.click()], [el("e-leaf").textContent ?? "Türblatt", "", () => el("e-leaf").click()], [ui.entrance.textContent ?? "Haustür", "", () => ui.entrance.click()], ["Löschen", "Entf", () => this.remove()]);
       else if (kind === "window" || kind === "wall") items.push(["Löschen", "Entf", () => this.remove()]);
       else if (kind === "label") items.push(["Raum umbenennen", "", focusText]);
+      if (kind === "edge" || (!kind && wallProbe(this.plan).isWall(p))) {
+        items.push(["Fenster hier einfügen", "", () => this.addOpening("window", p)], ["Tür hier einfügen", "", () => this.addOpening("door", p)]);
+      }
       if (!kind || kind === "label" || kind === "edge") {
         items.push(["Text hier einfügen", "T", () => this.addText(p)], ["Möbelbibliothek öffnen", "B", () => el("library-toggle").click()]);
       }
@@ -1801,6 +1804,36 @@ export class Editor {
   }
 
   /** Legt ein Möbel an. at = Stelle im Fenster (aus der Bibliothek gezogen), sonst mitten im passenden Raum. */
+  /** Setzt ein neues Fenster oder eine neue Tür in die Wand an der Stelle. Passt die übliche Breite nicht, wird sie schmaler. */
+  addOpening(kind: "door" | "window", at: Point | { clientX: number; clientY: number }): boolean {
+    const plan = this.plan;
+    const p = "clientX" in at ? this.point(at as MouseEvent) : at;
+    if (!plan || !p) return false;
+    const probe = wallProbe(plan);
+    for (const length of kind === "window" ? [126, 101, 76, 51] : [88.5, 76, 63.5]) {
+      const start = { x: p.x, y: p.y };
+      const base = { a: start, b: { x: p.x + 1, y: p.y }, width: length };
+      const item = kind === "window" ? base : { ...base, symbol: "arc" as const, hinge: "a" as const, swingInto: "", entrance: false, reverse: false };
+      this.moveOpening(item, p, { length, grab: { x: 0, y: 0 }, probe });
+      if (item.a === start) continue;
+      this.remember();
+      if (kind === "window") plan.windows.push(item);
+      else plan.doors.push(item as FloorPlan["doors"][number]);
+      this.setTool("select");
+      this.multi = [];
+      this.selected = { kind, index: (kind === "window" ? plan.windows : plan.doors).length - 1 };
+      this.render();
+      return true;
+    }
+    this.note(`Hier passt ${kind === "window" ? "kein Fenster" : "keine Tür"} hin. Bitte auf ein freies Wandstück setzen.`);
+    return false;
+  }
+
+  /** Hinweis für Bibliothekseinträge, die nur per Ziehen gesetzt werden */
+  say(text: string) {
+    this.note(text);
+  }
+
   addFurniture(type: FurnitureType, at?: { clientX: number; clientY: number }) {
     if (!this.plan) return;
     const [, w, h] = CATALOG[type];

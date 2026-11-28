@@ -30,6 +30,26 @@ export function initLibrary(editor: Editor) {
 
   const build = () => {
     built = true;
+    {
+      // Türen und Fenster gehören in eine Wand und werden deshalb immer dorthin gezogen
+      const head = document.createElement("h4");
+      head.textContent = "Türen und Fenster";
+      const grid = document.createElement("div");
+      grid.className = "library-grid";
+      const art = {
+        window: '<svg viewBox="0 0 60 40" aria-hidden="true"><rect x="0" y="14" width="60" height="12" fill="#a59c9b"/><rect x="10" y="14" width="40" height="12" fill="#fff" stroke="#8fb9c4"/><line x1="10" y1="20" x2="50" y2="20" stroke="#8fb9c4" stroke-width="2"/></svg>',
+        door: '<svg viewBox="0 0 60 40" aria-hidden="true"><rect x="0" y="28" width="60" height="9" fill="#a59c9b"/><rect x="14" y="28" width="30" height="9" fill="#fff"/><path d="M14 28V0M14 0A30 30 0 0 1 44 28" fill="none" stroke="#6d6a66" stroke-width="1.5" stroke-dasharray="3 3"/></svg>',
+      };
+      for (const [kind, name] of [["window", "Fenster"], ["door", "Tür"]] as const) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "library-item";
+        item.dataset.opening = kind;
+        item.innerHTML = `${art[kind]}<span>${name}</span>`;
+        grid.append(item);
+      }
+      list.append(head, grid);
+    }
     for (const [title, types] of GROUPS) {
       const head = document.createElement("h4");
       head.textContent = title;
@@ -74,12 +94,13 @@ export function initLibrary(editor: Editor) {
   });
 
   // Ziehen mit der Maus oder dem Finger: Ein Abbild folgt dem Zeiger, Loslassen über dem Plan legt das Möbel ab
-  let drag: { type: FurnitureType; x: number; y: number; ghost?: HTMLElement } | undefined;
+  let drag: { type: FurnitureType; opening?: "door" | "window"; art: string; x: number; y: number; ghost?: HTMLElement } | undefined;
   list.addEventListener("pointerdown", (event) => {
     const item = (event.target as Element).closest<HTMLElement>(".library-item");
     if (!item || event.button !== 0) return;
     event.preventDefault();
-    drag = { type: item.dataset.type as FurnitureType, x: event.clientX, y: event.clientY };
+    const opening = item.dataset.opening as "door" | "window" | undefined;
+    drag = { type: item.dataset.type as FurnitureType, opening, art: opening ? item.querySelector("svg")!.outerHTML : thumb(item.dataset.type as FurnitureType), x: event.clientX, y: event.clientY };
   });
   window.addEventListener("pointermove", (event) => {
     if (!drag) return;
@@ -87,7 +108,7 @@ export function initLibrary(editor: Editor) {
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
       drag.ghost = document.createElement("div");
       drag.ghost.className = "library-ghost";
-      drag.ghost.innerHTML = thumb(drag.type);
+      drag.ghost.innerHTML = drag.art;
       document.body.append(drag.ghost);
     }
     drag.ghost.style.left = `${event.clientX}px`;
@@ -95,9 +116,14 @@ export function initLibrary(editor: Editor) {
   });
   const end = (event: PointerEvent) => {
     if (!drag) return;
-    const { type, ghost } = drag;
+    const { type, ghost, opening } = drag;
     drag = undefined;
     ghost?.remove();
+    if (opening) {
+      if (ghost) editor.addOpening(opening, event);
+      else editor.say("Bitte auf die gewünschte Wand ziehen.");
+      return;
+    }
     if (!ghost) {
       // Einfacher Klick: mitten in den passenden Raum
       editor.addFurniture(type);
