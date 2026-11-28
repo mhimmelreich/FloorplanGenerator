@@ -17,6 +17,8 @@ export interface RenderOptions {
   guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean };
   /** Griffe der ausgewählten Mauer (Enden und Längsseiten) */
   wallHandles?: (Point & { deg?: number })[];
+  /** Fläche der ausgewählten erkannten Wand */
+  wallMark?: Point[];
   /** Mehrere gemeinsam ausgewählte Möbel (Indizes). Ab zwei werden nur Rahmen gezeigt, keine Griffe. */
   selectedGroup?: number[];
   /** Rahmen der Mehrfachauswahl, an dem die Griffe sitzen */
@@ -1068,7 +1070,9 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     const poly = plan.rooms[Math.floor(sel.index / 1000)]?.polygon;
     const a = poly?.[sel.index % 1000];
     const b = poly?.[(sel.index % 1000 + 1) % (poly?.length || 1)];
-    if (a && b) {
+    if (options.wallMark?.length) {
+      out.push(`<polygon points="${options.wallMark.map((q) => `${n(q.x)},${n(q.y)}`).join(" ")}" fill="#2f7fd1" fill-opacity="0.55"/>`);
+    } else if (a && b) {
       out.push(
         `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke="#2f7fd1" stroke-opacity="0.75" stroke-width="${n(u * 0.5)}" stroke-linecap="round"/>`,
       );

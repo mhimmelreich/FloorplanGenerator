@@ -797,6 +797,7 @@ export class Editor {
         dimensions: this.ui.dimensions.checked,
         guide: this.guide,
         wallHandles: this.tool === "select" ? this.wallHandles() : undefined,
+        wallMark: this.edgeMark(),
         zoom: this.zoom.k,
       });
       const full = this.container.querySelector("svg")!.viewBox.baseVal;
@@ -1066,6 +1067,26 @@ export class Editor {
   }
 
   private wallFree?: { key: string; free: Set<string> };
+
+  /** Erkannte Wand an einer Raumkante: `side` zeigt von der Kante in den eigenen Raum (quer zur Kante, ±1). */
+  private edgeSides(index: number) {
+    const g = this.grabEdge(index);
+    const mid = { x: (g.a.x + g.b.x) / 2, y: (g.a.y + g.b.y) / 2 };
+    // Ohne Nachbarraum liegt die Wand außen, also auf der Seite, auf der kein Raum ist
+    const room = this.plan!.rooms[Math.floor(index / 1000)].polygon;
+    const inward = inPolygon({ x: mid.x + g.nrm.x * 3, y: mid.y + g.nrm.y * 3 }, room) ? 1 : -1;
+    const side = g.opposite !== undefined ? -Math.sign(g.opposite) : inward;
+    return { g, mid, side };
+  }
+
+  /** Fläche der ausgewählten erkannten Wand, von der Raumkante bis zur gegenüberliegenden Seite. */
+  private edgeMark(): Point[] | undefined {
+    if (!this.plan || this.selected?.kind !== "edge") return undefined;
+    const { g, side } = this.edgeSides(this.selected.index);
+    const depth = g.opposite ?? -side * 30;
+    const shift = (q: Point) => ({ x: q.x + g.nrm.x * depth, y: q.y + g.nrm.y * depth });
+    return [g.a, g.b, shift(g.b), shift(g.a)];
+  }
   private others?: { wall: object; count: number; probe: ReturnType<typeof wallProbe> };
 
   /** Wände des Plans ohne die Mauer `w`, während eines Zugs nur einmal berechnet */
@@ -1085,13 +1106,8 @@ export class Editor {
     const plan = this.plan;
     if (plan && this.selected?.kind === "edge") {
       // Erkannte Wand: je ein Griff an beiden Seiten, etwas in den Raum gerückt, damit die Wand selbst greifbar bleibt
-      const g = this.grabEdge(this.selected.index);
-      const mid = { x: (g.a.x + g.b.x) / 2, y: (g.a.y + g.b.y) / 2 };
+      const { g, mid, side } = this.edgeSides(this.selected.index);
       const out = (this.unit() / this.zoom.k) * 0.8;
-      // Ohne Nachbarraum liegt die Wand außen, also auf der Seite, auf der kein Raum ist
-      const room = plan.rooms[Math.floor(this.selected.index / 1000)].polygon;
-      const inward = inPolygon({ x: mid.x + g.nrm.x * 3, y: mid.y + g.nrm.y * 3 }, room) ? 1 : -1;
-      const side = g.opposite !== undefined ? -Math.sign(g.opposite) : inward;
       const deg = (Math.atan2(g.b.y - g.a.y, g.b.x - g.a.x) * 180) / Math.PI;
       const at = (o: number) => ({ x: mid.x + g.nrm.x * o, y: mid.y + g.nrm.y * o, deg });
       const hs: (Point & { key: "own" | "opp"; deg?: number })[] = [{ key: "own", ...at(side * out) }];
