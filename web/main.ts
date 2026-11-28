@@ -970,3 +970,11 @@ void initAccount();
     .then((s) => ($("status-version").textContent = `Version ${s.version}`))
     .catch(() => {});
 }
+
+// Nach einer Aktualisierung der App lassen sich Module einer noch offenen Seite nicht mehr nachladen
+window.addEventListener("vite:preloadError", () => {
+  const toast = $("toast");
+  toast.textContent = "Die App wurde aktualisiert. Bitte den Stand speichern und die Seite neu laden.";
+  toast.hidden = false;
+  setStatus("Die App wurde aktualisiert. Bitte den Stand speichern und die Seite neu laden.", true);
+});

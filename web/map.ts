@@ -60,7 +60,13 @@ export function initMap(editor: Editor) {
     located = known;
     status.textContent = address ? "" : "Adresse eingeben und suchen.";
     dialog.showModal();
-    await open(address, known ? 21 : 12);
+    try {
+      await open(address, known ? 21 : 12);
+    } catch {
+      // Nach einer Aktualisierung der App kennt eine noch offene Seite das Kartenmodul nicht mehr
+      status.textContent = "Die Karte konnte nicht geladen werden. Die App wurde inzwischen aktualisiert: Bitte den Stand speichern und die Seite neu laden.";
+      return;
+    }
     if (address && !known) await find();
     else if (!address) search.focus();
   });
