@@ -530,7 +530,7 @@ export function doorSwings(plan: FloorPlan, wallThickness = 30): Point[][] {
   const out: Point[][] = [];
   for (const door of plan.doors) {
     const o = geo.fitOpening(door.a, door.b);
-    if (!o) continue;
+    if (!o || door.leaf === false) continue;
     const { side } = swingSide(geo, rooms, door, o);
     const end = (s: number) => ({ x: o.c.x + o.d.x * s * (o.length / 2), y: o.c.y + o.d.y * s * (o.length / 2) });
     const hingeRef = door.hinge === "a" ? door.a : door.b;
@@ -815,7 +815,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
     // Drehrichtung des Bogens von der Blattspitze zum gegenüberliegenden Türrand
     const cross =
       (tip.x - hinge.x) * (jamb.y - hinge.y) - (tip.y - hinge.y) * (jamb.x - hinge.x);
-    out.push(
+    if (door.leaf !== false) out.push(
       `<path d="M${n(tip.x)} ${n(tip.y)}A${n(o.length)} ${n(o.length)} 0 0 ${cross > 0 ? 1 : 0} ${n(jamb.x)} ${n(jamb.y)}" fill="none" stroke="#6d6a66" stroke-width="1.3" stroke-dasharray="3 4"/>` +
         `<line x1="${n(hinge.x)}" y1="${n(hinge.y)}" x2="${n(tip.x)}" y2="${n(tip.y)}" stroke="#6d6a66" stroke-width="1.3" stroke-dasharray="3 4"/>`,
     );

@@ -201,6 +201,14 @@ export class Editor {
     });
     ui.rotate.addEventListener("click", () => this.rotate());
     document.getElementById("e-dup")!.addEventListener("click", () => this.duplicate());
+    document.getElementById("e-leaf")!.addEventListener("click", () => {
+      const door = this.selected?.kind === "door" ? this.plan?.doors[this.selected.index] : undefined;
+      if (!door) return;
+      this.remember();
+      if (door.leaf === false) delete door.leaf;
+      else door.leaf = false;
+      this.render();
+    });
     // Symbolknöpfe: Der Name steht als Tooltip am Knopf
     for (const button of document.querySelectorAll<HTMLButtonElement>(".toolstrip button, .selbar button")) {
       if (!button.title) button.title = button.textContent ?? "";
@@ -447,7 +455,7 @@ export class Editor {
       };
       if (kind === "furniture") items.push(["Um 90° drehen", "R", () => this.rotate()], ["Duplizieren", "Strg+D", () => this.duplicate()], ["Löschen", "Entf", () => this.remove()]);
       else if (kind === "text") items.push(["Text ändern", "", focusText], ["Duplizieren", "Strg+D", () => this.duplicate()], ["Löschen", "Entf", () => this.remove()]);
-      else if (kind === "door") items.push(["Anschlag wechseln", "", () => ui.hinge.click()], ["Aufschlag wechseln", "", () => ui.swing.click()], [ui.entrance.textContent ?? "Haustür", "", () => ui.entrance.click()], ["Löschen", "Entf", () => this.remove()]);
+      else if (kind === "door") items.push(["Anschlag wechseln", "", () => ui.hinge.click()], ["Aufschlag wechseln", "", () => ui.swing.click()], [el("e-leaf").textContent ?? "Türblatt", "", () => el("e-leaf").click()], [ui.entrance.textContent ?? "Haustür", "", () => ui.entrance.click()], ["Löschen", "Entf", () => this.remove()]);
       else if (kind === "window" || kind === "wall") items.push(["Löschen", "Entf", () => this.remove()]);
       else if (kind === "label") items.push(["Raum umbenennen", "", focusText]);
       if (!kind || kind === "label" || kind === "edge") {
@@ -780,6 +788,12 @@ export class Editor {
       this.ui.swing.disabled = kind !== "door";
       this.ui.entrance.disabled = kind !== "door";
       (document.getElementById("e-dup") as HTMLButtonElement).disabled = kind !== "furniture" && kind !== "text";
+      const leafButton = document.getElementById("e-leaf") as HTMLButtonElement;
+      const noLeaf = kind === "door" && this.plan.doors[this.selected!.index]?.leaf === false;
+      leafButton.disabled = kind !== "door";
+      leafButton.title = leafButton.textContent = noLeaf ? "Türblatt einblenden" : "Türblatt ausblenden";
+      this.ui.hinge.disabled = kind !== "door" || noLeaf;
+      this.ui.swing.disabled = kind !== "door" || noLeaf;
       document.getElementById("sec-wall")!.hidden = this.tool !== "wall-add" && kind !== "wall";
       this.ui.entrance.title = this.ui.entrance.textContent =
         kind === "door" && this.plan.doors[this.selected!.index]?.entrance ? "Ist keine Haustür" : "Als Haustür festlegen";

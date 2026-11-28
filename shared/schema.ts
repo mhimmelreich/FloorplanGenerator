@@ -86,6 +86,8 @@ export const Room = z.object({
 });
 
 export const Door = z.object({
+  /** Nur im Editor: false blendet das Türblatt aus, die Öffnung bleibt als Durchgang. */
+  leaf: z.boolean().optional(),
   a: Point.describe("Erster Rand der Türöffnung, auf der Wandachse"),
   b: Point.describe("Zweiter Rand der Türöffnung, auf der Wandachse"),
   width: z
@@ -303,7 +305,7 @@ export function upgradePlan(raw: unknown): FloorPlan {
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, titlePos: true, notePos: true, dimNote: true, site: true, look: true, texts: true, compass: true }).extend({
-  rooms: z.array(Room.omit({ style: true, floor: true })), windows: z.array(
+  rooms: z.array(Room.omit({ style: true, floor: true })), doors: z.array(Door.omit({ leaf: true })), windows: z.array(
     Window.extend({
       depth: z
         .number()
