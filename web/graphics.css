@@ -76,3 +76,4 @@ header::after { content: ""; position: absolute; right: 8px; bottom: -4px; width
 
 /* Versteckte Knöpfe bleiben versteckt, auch wenn sie oben als Flex-Element gesetzt werden */
 button[hidden], .sec .actions button:disabled { display: none !important; }
+#tabs [data-view="home"] { --ic: url("/icons/home.svg"); }

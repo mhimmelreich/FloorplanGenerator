@@ -52,7 +52,7 @@ const HINTS: Record<Mode, string> = {
 
 // ---------- Karteireiter ----------
 
-let tab: "source" | "result" | "3d" = "source";
+let tab: "home" | "source" | "result" | "3d" = "source";
 let view3d: import("./view3d.ts").View3D | undefined;
 let hasResult = false;
 const tabs = $("tabs");
@@ -70,12 +70,20 @@ function updateView() {
     upload.hidden = true;
     source.hidden = true;
   }
+  // Startseite: Upload und gespeicherte Erkennungen, der geöffnete Plan bleibt in den anderen Reitern erhalten
+  const home = tab === "home";
+  if (home) {
+    upload.hidden = false;
+    source.hidden = true;
+    result.hidden = true;
+  }
   $("view3d").hidden = !show3d;
   document.body.classList.toggle("wide", showResult || show3d);
-  const active = show3d ? "3d" : showResult ? "result" : "source";
+  const active = home ? "home" : show3d ? "3d" : showResult ? "result" : "source";
   for (const button of tabButtons) {
     button.classList.toggle("active", button.dataset.view === active);
-    if (button.dataset.view !== "source") button.disabled = !hasResult;
+    if (button.dataset.view === "source") button.disabled = !page;
+    else if (button.dataset.view !== "home") button.disabled = !hasResult;
   }
   if (showResult) editor.refresh();
   if (show3d) void open3d();
@@ -588,6 +596,7 @@ for (const button of tabButtons) {
   button.addEventListener("click", () => {
     tab = button.dataset.view as typeof tab;
     updateView();
+    if (tab === "home") void loadHistory();
   });
 }
 
