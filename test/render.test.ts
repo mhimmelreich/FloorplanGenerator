@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { FloorPlan } from "../shared/schema.ts";
-import { renderSvg } from "../shared/render.ts";
+import { clearDoorSwings, renderSvg } from "../shared/render.ts";
 
 const example = () =>
   FloorPlan.parse(JSON.parse(fs.readFileSync("examples/wohnung-mitte.json", "utf8")));
@@ -47,4 +47,15 @@ test("squareUp richtet fast rechtwinklige Wände aus und lässt schräge stehen"
   assert.notEqual(p[2].y, p[3].y);
   const w = (plan as { windows: { a: { y: number }; b: { y: number } }[] }).windows[0];
   assert.equal(w.a.y, w.b.y);
+});
+
+test("Möbel bleiben aus den Schwenkbereichen der Türen", () => {
+  const plan = example();
+  assert.equal(clearDoorSwings(plan), 0, "das Beispiel ist frei");
+  // Schrank quer vor die Tür des Schlafzimmers stellen
+  const wardrobe = plan.furniture.find((f) => f.type === "wardrobe")!;
+  wardrobe.x += 40;
+  wardrobe.w += 80;
+  assert.ok(clearDoorSwings(plan) >= 1, "der Schrank wird gekürzt oder verrückt");
+  assert.equal(clearDoorSwings(plan), 0, "danach ist alles frei");
 });

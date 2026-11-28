@@ -447,6 +447,132 @@ export function liesOnWall(plan: FloorPlan, a: Point, b: Point, wallThickness = 
   return !!new Geometry(plan, wallThickness).fitOpening(a, b);
 }
 
+/** Seite der Wand, auf der das Türblatt aufschlägt (side), und die Außenseite der Tür */
+function swingSide(geo: Geometry, rooms: Room[], door: Door, o: Opening) {
+  const probe = (s: number) => ({
+    x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 6),
+    y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 6),
+  });
+  const target = rooms.find((r) => r.id === door.swingInto);
+  let side = 1;
+  if (target) {
+    if (inPolygon(probe(-1), target.polygon)) side = -1;
+    else if (!inPolygon(probe(1), target.polygon)) {
+      side = distToPolygon(probe(1), target.polygon) <= distToPolygon(probe(-1), target.polygon) ? 1 : -1;
+    }
+  } else if (!geo.roomAt(probe(1)) && geo.roomAt(probe(-1))) {
+    side = -1;
+  }
+  const outside = -side;
+  if (door.reverse) side = -side;
+  return { side, outside };
+}
+
+/** Schwenkbereich jeder Tür als Vieleck (Viertelkreis vom Anschlag aus) */
+export function doorSwings(plan: FloorPlan, wallThickness = 30): Point[][] {
+  const geo = new Geometry(plan, wallThickness);
+  const rooms = plan.rooms.filter((r) => r.polygon.length >= 3);
+  const out: Point[][] = [];
+  for (const door of plan.doors) {
+    const o = geo.fitOpening(door.a, door.b);
+    if (!o) continue;
+    const { side } = swingSide(geo, rooms, door, o);
+    const end = (s: number) => ({ x: o.c.x + o.d.x * s * (o.length / 2), y: o.c.y + o.d.y * s * (o.length / 2) });
+    const hingeRef = door.hinge === "a" ? door.a : door.b;
+    const hs = Math.hypot(end(1).x - hingeRef.x, end(1).y - hingeRef.y) < Math.hypot(end(-1).x - hingeRef.x, end(-1).y - hingeRef.y) ? 1 : -1;
+    const hinge = { x: end(hs).x + o.nrm.x * side * (o.thickness / 2), y: end(hs).y + o.nrm.y * side * (o.thickness / 2) };
+    // Vom geschlossenen Blatt (Richtung Schlossseite) bis zum offenen Blatt (quer zur Wand)
+    const shut = { x: -o.d.x * hs, y: -o.d.y * hs };
+    const open = { x: o.nrm.x * side, y: o.nrm.y * side };
+    const poly: Point[] = [hinge];
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * (Math.PI / 2);
+      poly.push({ x: hinge.x + (shut.x * Math.cos(a) + open.x * Math.sin(a)) * o.length, y: hinge.y + (shut.y * Math.cos(a) + open.y * Math.sin(a)) * o.length });
+    }
+    out.push(poly);
+  }
+  return out;
+}
+
+/** Überlappen sich zwei konvexe Vielecke? (Trennachsen) */
+function convexOverlap(p: Point[], q: Point[]): boolean {
+  for (const poly of [p, q]) {
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const nx = b.y - a.y;
+      const ny = a.x - b.x;
+      let pMin = Infinity, pMax = -Infinity, qMin = Infinity, qMax = -Infinity;
+      for (const v of p) { const d = v.x * nx + v.y * ny; pMin = Math.min(pMin, d); pMax = Math.max(pMax, d); }
+      for (const v of q) { const d = v.x * nx + v.y * ny; qMin = Math.min(qMin, d); qMax = Math.max(qMax, d); }
+      if (pMax <= qMin || qMax <= pMin) return false;
+    }
+  }
+  return true;
+}
+
+type Item = FloorPlan["furniture"][number];
+const itemBox = (f: Pick<Item, "x" | "y" | "w" | "h" | "rotation">, inset = 0): Point[] => {
+  const a = (f.rotation * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const hw = Math.max(1, f.w / 2 - inset);
+  const hh = Math.max(1, f.h / 2 - inset);
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => ({ x: f.x + x * c - y * s, y: f.y + x * s + y * c }));
+};
+
+/**
+ * Hält die Schwenkbereiche der Türen frei: Möbel, die hineinragen, rücken im Raum zur Seite.
+ * Geht das nicht, werden sie gekürzt, zuletzt entfernt. Treppen und Schächte bleiben, wie sie sind.
+ * Gibt die Zahl der geänderten Möbel zurück.
+ */
+export function clearDoorSwings(plan: FloorPlan): number {
+  const swings = doorSwings(plan);
+  if (!swings.length) return 0;
+  const fixed = (f: Item) => f.type.startsWith("stairs") || f.type === "shaft";
+  const onTop = (f: Item) => f.type === "stove" || f.type === "sink" || f.type === "rug";
+  const blocked = (f: Pick<Item, "x" | "y" | "w" | "h" | "rotation">) => swings.some((s) => convexOverlap(itemBox(f, 1.5), s));
+  let changed = 0;
+  const gone = new Set<Item>();
+  for (const f of plan.furniture) {
+    if (fixed(f) || !blocked(f)) continue;
+    changed++;
+    const room = plan.rooms.find((r) => inPolygon({ x: f.x, y: f.y }, r.polygon));
+    const others = plan.furniture.filter((o) => o !== f && !gone.has(o) && !onTop(o) && !(onTop(f) && o.type === "kitchen_counter"));
+    const free = (t: Pick<Item, "x" | "y" | "w" | "h" | "rotation">) =>
+      !blocked(t) &&
+      (!room || itemBox(t, 3).every((p) => inPolygon(p, room.polygon))) &&
+      (onTop(f) || !others.some((o) => convexOverlap(itemBox(t, 2), itemBox(o, 2))));
+    const a = (f.rotation * Math.PI) / 180;
+    const axes = [{ x: Math.cos(a), y: Math.sin(a) }, { x: -Math.sin(a), y: Math.cos(a) }];
+    let best: Pick<Item, "x" | "y" | "w" | "h"> | undefined;
+    // 1. Verschieben, kürzester Weg zuerst
+    for (let d = 5; d <= 250 && !best && f.type !== "kitchen_counter"; d += 5) {
+      for (const ax of axes) {
+        for (const sign of [1, -1]) {
+          const t = { ...f, x: f.x + ax.x * d * sign, y: f.y + ax.y * d * sign };
+          if (!best && free(t)) best = t;
+        }
+      }
+    }
+    // 2. Entlang der langen Seite kürzen, von dem Ende aus, das in den Schwenkbereich ragt
+    if (!best) {
+      const long = f.w >= f.h ? 0 : 1;
+      const len = long === 0 ? f.w : f.h;
+      for (let cut = 5; cut <= len - 40 && !best; cut += 5) {
+        for (const sign of [1, -1]) {
+          const t = { ...f, x: f.x - (axes[long].x * cut * sign) / 2, y: f.y - (axes[long].y * cut * sign) / 2, w: long === 0 ? f.w - cut : f.w, h: long === 1 ? f.h - cut : f.h };
+          if (!best && free(t)) best = t;
+        }
+      }
+    }
+    if (best) Object.assign(f, { x: Math.round(best.x), y: Math.round(best.y), w: Math.round(best.w), h: Math.round(best.h) });
+    else gone.add(f);
+  }
+  if (gone.size) plan.furniture = plan.furniture.filter((f) => !gone.has(f));
+  return changed;
+}
+
 export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string {
   const t = options.wallThickness ?? 30;
   const note = plan.note ?? options.note ?? "Plan, nicht maßstäblich";
@@ -555,29 +681,7 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   out.push(
     `<g clip-path="url(#fp-textured)"><rect ${page} filter="url(#fp-grain)" opacity="0.32"/></g>`,
   );
-  /** Seite der Wand, auf der das Türblatt aufschlägt (side), und die Außenseite der Tür */
-  const doorSide = (door: Door, o: Opening) => {
-    const probe = (s: number) => ({
-      x: o.c.x + o.nrm.x * s * (o.thickness / 2 + 6),
-      y: o.c.y + o.nrm.y * s * (o.thickness / 2 + 6),
-    });
-    const target = rooms.find((r) => r.id === door.swingInto);
-    let side = 1;
-    if (target) {
-      if (inPolygon(probe(-1), target.polygon)) side = -1;
-      else if (!inPolygon(probe(1), target.polygon)) {
-        side =
-          distToPolygon(probe(1), target.polygon) <= distToPolygon(probe(-1), target.polygon)
-            ? 1
-            : -1;
-      }
-    } else if (!geo.roomAt(probe(1)) && geo.roomAt(probe(-1))) {
-      side = -1;
-    }
-    const outside = -side;
-    if (door.reverse) side = -side;
-    return { side, outside };
-  };
+  const doorSide = (door: Door, o: Opening) => swingSide(geo, rooms, door, o);
   // Boden in Tür- und Durchgangsöffnungen: Der Belag läuft bis zur Flucht des Türanschlags,
   // also von der Seite ohne Türblatt durch die ganze Wand. Offene Durchgänge teilen sich mittig.
   const sideRoom = (o: Opening, s: number) =>

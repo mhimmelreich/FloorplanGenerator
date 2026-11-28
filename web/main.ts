@@ -4,6 +4,7 @@ import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { FloorPlan } from "../shared/schema.ts";
 import { Editor } from "./editor.ts";
 import { initLibrary } from "./library.ts";
+import { clearDoorSwings } from "../shared/render.ts";
 import { initMap } from "./map.ts";
 import { initBanner } from "./banner.ts";
 
@@ -913,6 +914,14 @@ $("png").addEventListener("click", async () => {
 initBanner(editor);
 initLibrary(editor);
 initMap(editor);
+$("clear-swings").addEventListener("click", () => {
+  let count = 0;
+  editor.change((plan) => (count = clearDoorSwings(plan)));
+  const toast = $("toast");
+  toast.textContent = count ? `${count} Möbel aus Türbereichen gerückt oder gekürzt.` : "Kein Möbel steht im Schwenkbereich einer Tür.";
+  toast.hidden = false;
+  window.setTimeout(() => (toast.hidden = true), 4500);
+});
 
 // Hilfetexte erscheinen nur beim Überfahren eines (i)
 const tip = $("tip");

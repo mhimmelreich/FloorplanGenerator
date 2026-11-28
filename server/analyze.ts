@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { applyOpeningWidths, FloorPlan, RecognizedPlan, squareUp } from "../shared/schema.ts";
+import { clearDoorSwings } from "../shared/render.ts";
 
 const MODEL = process.env.FLOORPLAN_MODEL ?? "claude-opus-5-5";
 
@@ -187,6 +188,7 @@ export async function analyzeFloorPlan(input: AnalyzeInput): Promise<AnalyzeResu
   let plan: FloorPlan;
   try {
     plan = applyOpeningWidths(squareUp(FloorPlan.parse(JSON.parse(text))));
+    clearDoorSwings(plan);
   } catch {
     throw new AnalyzeError("Das Ergebnis des Modells hatte nicht das erwartete Format.");
   }
