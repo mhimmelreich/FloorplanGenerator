@@ -303,3 +303,4 @@ body { padding-bottom: 28px; }
 .pick3d .field { display: flex; align-items: center; gap: 6px; }
 .pick3d .field input { width: 74px; margin-left: auto; }
 .pick3d button { padding: 6px 10px; font-size: 14px; color: #c0392b; }
+.pick3d [hidden] { display: none; }

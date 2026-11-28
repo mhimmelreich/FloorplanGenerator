@@ -196,6 +196,9 @@
             <label class="field">Winkel <input id="f-rot" type="number" min="-360" max="360" step="1" /> °</label>
             <label class="check"><input id="snap" type="checkbox" checked /> An Wänden einrasten <span class="info" tabindex="0" data-tip="Möbel legen sich beim Ziehen an nahe Wände an. Die Alt-Taste hält das Einrasten an.">i</span></label>
           </div>
+          <div id="silloptions" class="toolbar sub" hidden>
+            <label class="field">Brüstung <input id="w-sill" type="number" min="0" max="195" step="5" /> cm <span class="info" tabindex="0" data-tip="Höhe der Brüstung unter dem Fenster in der 3D-Ansicht, üblich sind 90 cm. Mit 0 reicht das Fenster bis zum Boden. Im Grundriss ändert sich nichts.">i</span></label>
+          </div>
           <div id="flueoptions" class="toolbar sub" hidden>
             <label class="field">Züge <input id="flues" type="number" min="0" max="12" step="1" /> <span class="info" tabindex="0" data-tip="Anzahl der Schornsteinzüge. Mit 0 wird ein einfacher Schacht gezeichnet.">i</span></label>
             <label class="field">Durchmesser <input id="flue-size" type="number" min="0" max="100" step="1" /> cm <span class="info" tabindex="0" data-tip="Durchmesser eines Zuges. Mit 0 wird er passend zur Größe des Schornsteins gewählt.">i</span></label>
@@ -350,12 +353,13 @@
         <div class="stagewrap">
           <div id="stage3d" class="stage3d"></div>
           <div id="pick3d" class="pick3d" hidden>
-            <div class="pick3d-head"><strong id="pick3d-name"></strong> <span class="info" tabindex="0" data-tip="Ein Klick auf ein Objekt wählt es aus. Höhe, Breite, Tiefe und Winkel gelten sofort, auch im Grundriss. Ein leeres Feld Höhe nimmt die übliche Höhe. Ein Klick ins Leere hebt die Auswahl auf.">i</span></div>
-            <label class="field">Höhe <input id="pick3d-z" type="number" min="1" max="400" step="1" /> cm</label>
-            <label class="field">Breite <input id="pick3d-w" type="number" min="5" max="1000" step="1" /> cm</label>
-            <label class="field">Tiefe <input id="pick3d-h" type="number" min="5" max="1000" step="1" /> cm</label>
-            <label class="field">Winkel <input id="pick3d-rot" type="number" min="-360" max="360" step="5" /> °</label>
-            <button id="pick3d-remove" class="secondary" type="button">Löschen</button>
+            <div class="pick3d-head"><strong id="pick3d-name"></strong> <span class="info" tabindex="0" data-tip="Ein Klick auf ein Objekt oder ein Fenster wählt es aus. Höhe, Breite, Tiefe und Winkel gelten sofort, auch im Grundriss. Bei Fenstern lässt sich die Brüstungshöhe einstellen, mit 0 reicht das Fenster bis zum Boden. Ein leeres Feld Höhe nimmt die übliche Höhe. Ein Klick ins Leere hebt die Auswahl auf.">i</span></div>
+            <label id="pick3d-sill-field" class="field">Brüstung <input id="pick3d-sill" type="number" min="0" max="195" step="5" /> cm</label>
+            <label class="field furn3d">Höhe <input id="pick3d-z" type="number" min="1" max="400" step="1" /> cm</label>
+            <label class="field furn3d">Breite <input id="pick3d-w" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label class="field furn3d">Tiefe <input id="pick3d-h" type="number" min="5" max="1000" step="1" /> cm</label>
+            <label class="field furn3d">Winkel <input id="pick3d-rot" type="number" min="-360" max="360" step="5" /> °</label>
+            <button id="pick3d-remove" class="secondary furn3d" type="button">Löschen</button>
           </div>
         </div>
       </section>

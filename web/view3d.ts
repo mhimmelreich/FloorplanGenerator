@@ -10,7 +10,6 @@ type Furniture = FloorPlan["furniture"][number];
 const M = 0.01; // Plan in cm, Szene in m
 const WALL_H = 250;
 const DOOR_H = 205;
-const SILL_H = 90;
 const WINDOW_TOP = 215;
 
 const FLOOR_COLORS: Record<string, number> = {
@@ -167,20 +166,24 @@ export class View3D {
   }
 
   /** Wird gerufen, wenn ein Möbel angeklickt wurde (Index im Plan) oder die Auswahl endet */
-  onPick?: (index: number | undefined) => void;
+  onPick?: (index: number | undefined, kind: "furniture" | "window") => void;
   private picked?: number;
   private mark?: THREE.BoxHelper;
   private items: THREE.Object3D[] = [];
+  private pickedKind: "furniture" | "window" = "furniture";
+  /** Glasscheibe je Fenster (Index im Plan) */
+  private panes: THREE.Object3D[] = [];
 
   /** Markiert ein Möbel mit einem Rahmen */
-  pick(index: number | undefined) {
+  pick(index: number | undefined, kind: "furniture" | "window" = "furniture") {
     this.picked = index;
+    this.pickedKind = kind;
     if (this.mark) {
       this.mark.removeFromParent();
       this.mark.geometry.dispose();
       this.mark = undefined;
     }
-    const item = index === undefined ? undefined : this.items[index];
+    const item = index === undefined ? undefined : kind === "window" ? this.panes[index] : this.items[index];
     if (!item) return;
     this.mark = new THREE.BoxHelper(item, 0x2f7fd1);
     this.scene.add(this.mark);
@@ -191,6 +194,9 @@ export class View3D {
     const item = this.items[index];
     return item ? Math.round(new THREE.Box3().setFromObject(item).max.y / M) : 0;
   }
+
+  /** Scheiben, Brüstungen und Stürze der Fenster: Ein Klick darauf wählt das Fenster */
+  private windowParts: THREE.Object3D[] = [];
 
   private watchClicks() {
     const el = this.renderer.domElement;
@@ -205,16 +211,18 @@ export class View3D {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1), this.camera);
       let found: number | undefined;
-      for (const hit of ray.intersectObjects(this.items, true)) {
+      let kind: "furniture" | "window" = "furniture";
+      for (const hit of ray.intersectObjects([...this.items, ...this.windowParts], true)) {
         let o: THREE.Object3D | null = hit.object;
-        while (o && o.userData.furniture === undefined) o = o.parent;
+        while (o && o.userData.furniture === undefined && o.userData.window === undefined) o = o.parent;
         if (o) {
-          found = o.userData.furniture as number;
+          kind = o.userData.window !== undefined ? "window" : "furniture";
+          found = (kind === "window" ? o.userData.window : o.userData.furniture) as number;
           break;
         }
       }
-      this.pick(found);
-      this.onPick?.(found);
+      this.pick(found, kind);
+      this.onPick?.(found, kind);
     });
   }
 
@@ -261,6 +269,8 @@ export class View3D {
     model.add(ground);
 
     // Wände: Der Sockel unter den Wänden schließt auch die Türschwellen
+    this.panes = [];
+    this.windowParts = [];
     for (const b of wallBlocks(plan)) {
       box(b.x, b.y, b.w, b.h, -3, 0.5, WALL_TOP);
       // Dunkle Mauerkrone, damit der Grundriss von oben lesbar bleibt
@@ -270,13 +280,35 @@ export class View3D {
       } else if (b.kind === "door") {
         box(b.x, b.y, b.w, b.h, DOOR_H, WALL_H, WALL);
       } else {
-        box(b.x, b.y, b.w, b.h, 0, SILL_H, WALL);
-        box(b.x, b.y, b.w, b.h, WINDOW_TOP, WALL_H, WALL);
+        // Das Fenster zu diesem Wandstück: das mit dem geringsten Abstand zur Blockmitte
+        const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+        let wi = -1;
+        let near = Infinity;
+        plan.windows.forEach((win, i) => {
+          const dx = win.b.x - win.a.x;
+          const dy = win.b.y - win.a.y;
+          const t = Math.max(0, Math.min(1, ((mid.x - win.a.x) * dx + (mid.y - win.a.y) * dy) / (dx * dx + dy * dy || 1)));
+          const dist = Math.hypot(mid.x - win.a.x - dx * t, mid.y - win.a.y - dy * t);
+          if (dist < near) {
+            near = dist;
+            wi = i;
+          }
+        });
+        const SILL_H = Math.max(0, Math.min(WINDOW_TOP - 20, plan.windows[wi]?.sill ?? 90));
+        const parts: THREE.Object3D[] = [];
+        if (SILL_H > 0) parts.push(box(b.x, b.y, b.w, b.h, 0, SILL_H, WALL));
+        parts.push(box(b.x, b.y, b.w, b.h, WINDOW_TOP, WALL_H, WALL));
         const glass = box(b.x + b.w * 0.35, b.y + b.h * 0.35, Math.max(b.w * 0.3, 2), Math.max(b.h * 0.3, 2), SILL_H, WINDOW_TOP, new THREE.MeshStandardMaterial({ color: 0x9fd3de, transparent: true, opacity: 0.35, roughness: 0.1 }));
         // Bei Fenstern in waagerechten Wänden ist der Block breit und flach: Scheibe über die ganze Länge
         if (b.w > b.h) glass.scale.x = 1 / 0.3;
         else glass.scale.z = 1 / 0.3;
         glass.castShadow = false;
+        parts.push(glass);
+        if (wi >= 0) {
+          for (const part of parts) part.userData.window = wi;
+          this.windowParts.push(...parts);
+          this.panes[wi] ??= glass;
+        }
       }
     }
 
@@ -334,9 +366,9 @@ export class View3D {
     this.north = plan.compass?.north ?? 0;
     this.compass.hidden = !plan.compass;
     this.applySun();
-    if (this.picked !== undefined && this.picked >= this.items.length) this.picked = undefined;
+    if (this.picked !== undefined && !(this.pickedKind === "window" ? this.panes : this.items)[this.picked]) this.picked = undefined;
     model.updateMatrixWorld(true);
-    this.pick(this.picked);
+    this.pick(this.picked, this.pickedKind);
     if (keepView) return;
 
     this.controls.target.copy(center);

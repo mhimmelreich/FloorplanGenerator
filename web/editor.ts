@@ -559,6 +559,14 @@ export class Editor {
       f.entry = Math.min(400, Math.max(0, value));
       this.render();
     });
+    document.getElementById("w-sill")!.addEventListener("change", (e) => {
+      const win = this.selected?.kind === "window" ? this.plan?.windows[this.selected.index] : undefined;
+      if (!win) return;
+      this.remember();
+      win.sill = Math.max(0, Math.min(195, Number((e.target as HTMLInputElement).value) || 0));
+      if (win.sill === 90) delete win.sill;
+      this.render();
+    });
     document.getElementById("w-depth")!.addEventListener("change", (e) => {
       const win = this.selected?.kind === "window" ? this.plan?.windows[this.selected.index] : undefined;
       if (!win) return;
@@ -932,6 +940,9 @@ export class Editor {
       const win = this.selected?.kind === "window" ? this.plan.windows[this.selected.index] : undefined;
       const depth = document.getElementById("w-depth") as HTMLInputElement;
       document.getElementById("w-depth-field")!.hidden = !win;
+      document.getElementById("silloptions")!.hidden = !win;
+      const sill = document.getElementById("w-sill") as HTMLInputElement;
+      if (win && document.activeElement !== sill) sill.value = String(win.sill ?? 90);
       if (win && document.activeElement !== depth) depth.value = String(win.depth ?? 0);
       if (door && document.activeElement !== this.ui.doorW) {
         this.ui.doorW.value = String(Math.round(Math.hypot(door.b.x - door.a.x, door.b.y - door.a.y) * 2) / 2);

@@ -165,7 +165,20 @@ sunPlay.addEventListener("click", () => {
 
 // Auswahl in 3D: Felder für das angeklickte Objekt
 let picked3d: number | undefined;
-function showPick3d(index: number | undefined) {
+let pickedWindow: number | undefined;
+function showPick3d(index: number | undefined, kind: "furniture" | "window" = "furniture") {
+  const win = kind === "window" && index !== undefined ? editor.currentPlan()?.windows[index] : undefined;
+  pickedWindow = win ? index : undefined;
+  for (const el of document.querySelectorAll<HTMLElement>("#pick3d .furn3d")) el.hidden = !!win;
+  $("pick3d-sill-field").hidden = !win;
+  if (win) {
+    picked3d = undefined;
+    $("pick3d").hidden = false;
+    $("pick3d-name").textContent = "Fenster";
+    const sill = $<HTMLInputElement>("pick3d-sill");
+    if (document.activeElement !== sill) sill.value = String(win.sill ?? 90);
+    return;
+  }
   const f = index === undefined ? undefined : editor.currentPlan()?.furniture[index];
   picked3d = f ? index : undefined;
   $("pick3d").hidden = !f;
@@ -194,8 +207,19 @@ function refresh3d() {
   const plan = editor.currentPlan();
   if (!plan || !view3d || tab !== "3d") return;
   view3d.setPlan(plan, true);
-  showPick3d(picked3d);
+  if (pickedWindow !== undefined) showPick3d(pickedWindow, "window");
+  else showPick3d(picked3d);
 }
+$("pick3d-sill").addEventListener("change", () => {
+  const index = pickedWindow;
+  if (index === undefined || !editor.currentPlan()?.windows[index]) return;
+  editor.change((plan) => {
+    const win = plan.windows[index];
+    win.sill = Math.max(0, Math.min(195, Number($<HTMLInputElement>("pick3d-sill").value) || 0));
+    if (win.sill === 90) delete win.sill;
+  });
+  refresh3d();
+});
 const num3d = (id: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number($<HTMLInputElement>(id).value) || lo));
 $("pick3d-z").addEventListener("change", () =>
   change3d((f) => {

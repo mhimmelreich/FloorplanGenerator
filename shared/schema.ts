@@ -114,6 +114,8 @@ export const Window = z.object({
     .describe("Breite der Fensteröffnung in cm laut Maßkette im Plan (z. B. 126). 0, wenn kein Maß lesbar ist."),
   /** Bautiefe schlanker Verglasungen in cm (Wintergarten, Glasfassade). Fehlt sie oder ist sie 0, gilt die normale Laibung. */
   depth: z.number().optional(),
+  /** Nur im Editor: Brüstungshöhe in cm für die 3D-Ansicht. Ohne Angabe 90, mit 0 reicht das Fenster bis zum Boden. */
+  sill: z.number().optional(),
 });
 
 export const Passage = z.object({
@@ -306,7 +308,7 @@ export function upgradePlan(raw: unknown): FloorPlan {
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, titlePos: true, notePos: true, dimNote: true, site: true, look: true, texts: true, compass: true }).extend({
   rooms: z.array(Room.omit({ style: true, floor: true })), doors: z.array(Door.omit({ leaf: true })), windows: z.array(
-    Window.extend({
+    Window.omit({ sill: true }).extend({
       depth: z
         .number()
         .describe(
