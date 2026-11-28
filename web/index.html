@@ -115,7 +115,8 @@
             </div>
             <label class="check"><input id="wall-straight" type="checkbox" checked /> Gerade einrasten <span class="info" tabindex="0" data-tip="Die neue Mauer rastet waagerecht, senkrecht oder parallel zur zuletzt angeklickten Wand ein. Umschalt zieht frei.">i</span></label>
           </div>
-          <select id="add" class="full"><option value="">Möbel hinzufügen …</option></select>
+          <select id="add" class="full" hidden><option value="">Möbel hinzufügen …</option></select>
+          <button id="library-toggle" class="secondary full" type="button">Möbelbibliothek</button>
           <button id="add-text" class="secondary full" type="button">Text hinzufügen</button>
         </section>
 
@@ -263,6 +264,11 @@
           <div id="graphic" class="graphic"></div>
           <img id="trace" class="trace" alt="" hidden />
           <div id="tracepins"></div>
+          <aside id="library" class="library" hidden>
+            <div class="library-head"><strong>Möbelbibliothek</strong> <span class="info" tabindex="0" data-tip="Möbel mit der Maus in den Plan ziehen und an der gewünschten Stelle loslassen. Ein Klick legt das Möbel mitten in den passenden Raum.">i</span>
+              <button class="library-close link" type="button" title="Schließen">×</button></div>
+            <div class="library-list"></div>
+          </aside>
           <div id="toast" class="toast" hidden></div>
           <div id="walltip" class="walltip" hidden></div>
           <button id="zoom-reset" class="zoomreset" type="button" hidden></button>

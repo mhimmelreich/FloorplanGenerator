@@ -299,6 +299,39 @@ const DRAW: Record<Furniture["type"], Draw> = {
   washing_machine: (w, h) =>
     rect(-w / 2, -h / 2, w, h, "#fcfcfb", LINE, 2) +
     `<circle r="${n(Math.min(w, h) * 0.3)}" fill="#e3e6e8" stroke="#b9bcbf" stroke-width="1"/>`,
+  tv: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#2f3133", "", Math.min(2, h / 2)) + rect(-w / 2 + 3, h / 2 - Math.min(2, h * 0.3), w - 6, Math.min(1.2, h * 0.2), "#7d8a94", "", 0.5),
+  rug: (w, h) =>
+    rect(-w / 2, -h / 2, w, h, "#cdbfae", "#b3a593", 3) +
+    `<rect x="${n(-w / 2 + 8)}" y="${n(-h / 2 + 8)}" width="${n(Math.max(1, w - 16))}" height="${n(Math.max(1, h - 16))}" fill="none" stroke="#e6dccd" stroke-width="2.5" rx="2"/>`,
+  floor_lamp: (w, h) => {
+    const r = Math.min(w, h) / 2;
+    return `<circle r="${n(r)}" fill="#f4ead0" stroke="#cdbf9c" stroke-width="1"/><circle r="${n(r * 0.3)}" fill="#fff8e4" stroke="#cdbf9c" stroke-width="0.8"/>`;
+  },
+  tree: (w, h) => {
+    const r = Math.min(w, h) / 2;
+    let s = `<circle r="${n(r)}" fill="#5fa24a" fill-opacity="0.55"/>`;
+    for (let i = 0; i < 7; i++) {
+      const a = (i * 2 * Math.PI) / 7;
+      s += `<circle cx="${n(Math.cos(a) * r * 0.52)}" cy="${n(Math.sin(a) * r * 0.52)}" r="${n(r * 0.44)}" fill="${i % 2 ? "#4e9a3d" : "#6db356"}" fill-opacity="0.6"/>`;
+    }
+    return s + `<circle r="${n(r * 0.42)}" fill="#7dc45f" fill-opacity="0.7"/><circle r="${n(Math.max(4, r * 0.09))}" fill="#7a5632"/>`;
+  },
+  bush: (w, h) => {
+    const r = Math.min(w, h) / 2;
+    let s = "";
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      s += `<circle cx="${n(Math.cos(a) * r * 0.45)}" cy="${n(Math.sin(a) * r * 0.45)}" r="${n(r * 0.55)}" fill="${i % 2 ? "#4e9a3d" : "#3f8a33"}"/>`;
+    }
+    return s + `<circle r="${n(r * 0.5)}" fill="#6db356"/>`;
+  },
+  hedge: (w, h) => {
+    let s = rect(-w / 2, -h / 2, w, h, "#4e9a3d", "#3a7d2e", Math.min(w, h) / 2.5);
+    const count = Math.max(2, Math.round(w / Math.max(20, h * 0.8)));
+    for (let i = 0; i < count; i++) s += `<circle cx="${n(-w / 2 + ((i + 0.5) * w) / count)}" cy="0" r="${n(Math.min(h, w / count) * 0.3)}" fill="#6db356"/>`;
+    return s;
+  },
   plant: (w, h) => {
     const r = Math.min(w, h) / 2;
     let s = "";
@@ -366,7 +399,7 @@ const DRAW: Record<Furniture["type"], Draw> = {
 };
 
 /** Symbole, die flach am Boden liegen bzw. zur Wand gehören und keinen Schatten werfen. */
-const FLAT = new Set<Furniture["type"]>(["shaft", "stairs_straight", "stairs_winder_left", "stairs_winder_right"]);
+const FLAT = new Set<Furniture["type"]>(["rug", "shaft", "stairs_straight", "stairs_winder_left", "stairs_winder_right"]);
 
 export function drawFurniture(f: Furniture): string {
   const body = DRAW[f.type](f.w, f.h, f);

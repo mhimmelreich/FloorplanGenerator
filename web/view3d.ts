@@ -446,6 +446,43 @@ export class View3D {
         cyl(0, 0, 1, 51.5, 68, CHROME);
         cyl(0, 0, 9, 68, 84, LINEN, 6);
         break;
+      case "tv":
+        part(-w / 2, -h / 2, w, Math.min(h, 6), 85, 85 + w * 0.56, DARK);
+        part(-w / 2 + 2, -h / 2 + Math.min(h, 6), w - 4, 0.4, 87, 83 + w * 0.56, SCREEN);
+        break;
+      case "rug":
+        part(-w / 2, -h / 2, w, h, 0.6, 2, FABRIC_DARK).castShadow = false;
+        break;
+      case "floor_lamp": {
+        const r = Math.min(w, h) / 2;
+        cyl(0, 0, r * 0.6, 0, 3, DARK);
+        cyl(0, 0, 1.4, 3, 150, STEEL);
+        cyl(0, 0, r * 0.7, 145, 175, LINEN, r);
+        break;
+      }
+      case "tree": {
+        const r = Math.min(w, h) / 2;
+        const top = Math.max(300, r * 2.6);
+        cyl(0, 0, Math.max(6, r * 0.09), 0, top - r, WOOD_DARK, Math.max(8, r * 0.12));
+        for (const [x, y, z, k] of [[0, 0, top - r * 0.5, 1], [r * 0.4, r * 0.1, top - r, 0.7], [-r * 0.35, -r * 0.3, top - r * 0.9, 0.72], [0, r * 0.4, top - r * 1.1, 0.6]]) {
+          const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r * k * M, 1), GREEN);
+          crown.position.set(x * M, z * M, y * M);
+          add(crown);
+        }
+        break;
+      }
+      case "bush": {
+        const r = Math.min(w, h) / 2;
+        for (const [x, y, k] of [[0, 0, 1], [r * 0.4, r * 0.2, 0.7], [-r * 0.4, -r * 0.1, 0.75]]) {
+          const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(r * k * M, 1), GREEN);
+          ball.position.set(x * M, r * k * 0.8 * M, y * M);
+          add(ball);
+        }
+        break;
+      }
+      case "hedge":
+        soft(-w / 2, -h / 2, w, h, 0, 120, GREEN, 10);
+        break;
       case "tv_unit":
         soft(-w / 2, -h / 2, w, h, 8, 48, WHITE, 1.5);
         legs(8, WOOD_DARK, 6, 2);

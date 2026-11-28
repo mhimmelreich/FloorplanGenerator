@@ -52,6 +52,12 @@ export const FURNITURE_TYPES = [
   "stairs_straight",
   "stairs_winder_left",
   "stairs_winder_right",
+  "tv",
+  "rug",
+  "floor_lamp",
+  "tree",
+  "bush",
+  "hedge",
 ] as const;
 
 /** Nur im Editor: Schriftstil eines Textes. Fehlt ein Wert, gilt der Standard (nicht fett, nicht unterstrichen, mit Kontur). */

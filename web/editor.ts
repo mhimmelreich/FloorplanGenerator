@@ -48,6 +48,12 @@ export const CATALOG: Record<FurnitureType, [string, number, number]> = {
   stairs_straight: ["Treppe gerade", 100, 280],
   stairs_winder_left: ["Treppe gewendelt, Antritt links", 100, 300],
   stairs_winder_right: ["Treppe gewendelt, Antritt rechts", 100, 300],
+  tv: ["Fernseher", 120, 8],
+  rug: ["Teppich", 200, 140],
+  floor_lamp: ["Stehlampe", 40, 40],
+  tree: ["Baum", 300, 300],
+  bush: ["Strauch", 110, 110],
+  hedge: ["Hecke", 200, 50],
 };
 
 type Tool = "select" | "wall-add" | "wall-remove" | "trace";
@@ -1513,9 +1519,19 @@ export class Editor {
     }
   }
 
-  private addFurniture(type: FurnitureType) {
+  /** Legt ein Möbel an. at = Stelle im Fenster (aus der Bibliothek gezogen), sonst mitten im passenden Raum. */
+  addFurniture(type: FurnitureType, at?: { clientX: number; clientY: number }) {
     if (!this.plan) return;
     const [, w, h] = CATALOG[type];
+    const drop = at && this.point(at as MouseEvent);
+    if (drop) {
+      this.remember();
+      this.plan.furniture.push({ type, x: Math.round(drop.x), y: Math.round(drop.y), w, h, rotation: 0, entry: 0, down: false });
+      this.selected = { kind: "furniture", index: this.plan.furniture.length - 1 };
+      this.multi = [];
+      this.setTool("select");
+      return;
+    }
     const rooms = this.plan.rooms.filter((r) => r.polygon.length >= 3);
     const wanted = type.startsWith("balcony") || type === "flower_box" ? "balcony" : undefined;
     const room = rooms.find((r) => r.type === wanted) ?? rooms.find((r) => r.type === "living") ?? rooms[0];
