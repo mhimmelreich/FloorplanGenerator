@@ -66,7 +66,7 @@ const HINTS: Record<Tool, string> = {
   select:
     "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, skalieren, drehen und gruppieren lassen. Bei gewendelten Treppen zieht der orange Griff den Antritt. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hält das Einrasten an. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
-    "Klicke auf eine vorhandene Wand, um ihre Dicke zu übernehmen. Ziehe dann die neue Mauer: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
+    "Beginne auf einer vorhandenen Wand und ziehe in ihrer Richtung weiter: Die neue Mauer übernimmt Dicke und Flucht. Quer dazu gezogen gilt die eingestellte Dicke. Ein Klick auf eine Wand übernimmt nur ihre Dicke. Beim Ziehen gilt: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Umschalt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
   "door-add": "Klicke auf die Wand, in die die Tür soll. Sie richtet sich an der Wand aus und schlägt in den Raum auf, auf dessen Seite du klickst. Danach lässt sie sich verschieben, in der Breite ändern und umschlagen.",
   "window-add": "Klicke auf die Wand, in die das Fenster soll. Es richtet sich an der Wand aus. Danach lässt es sich verschieben und in der Breite ändern.",
@@ -115,7 +115,7 @@ export class Editor {
     door?: { length: number; grab: Point; probe: ReturnType<typeof wallProbe> };
     edges?: { a: Point; b: Point }[];
   };
-  private guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean };
+  private guide?: { a: Point; b: Point; remove: boolean; thickness?: number; split?: boolean; start?: Point; own?: number; from?: { thickness: number; angle: number; center: Point } };
   private tipFrame = 0;
   /** Gemeinsam ausgewählte Möbel (Indizes), per Strg+Klick oder über eine Gruppe */
   private multi: number[] = [];
@@ -1387,6 +1387,12 @@ export class Editor {
       const remove = this.tool === "wall-remove";
       const split = this.tool === "room-split";
       this.guide = { a: p, b: p, remove, split, thickness: split ? 5 : remove ? undefined : this.thickness() };
+      if (this.tool === "wall-add") {
+        // Beginnt die Mauer auf einer Wand, kann sie diese in gleicher Dicke und Flucht fortsetzen
+        this.guide.start = p;
+        this.guide.own = this.thickness();
+        this.guide.from = wallProbe(this.plan!).measure(p);
+      }
     }
     this.render();
   }
@@ -1465,6 +1471,16 @@ export class Editor {
     }
     if (this.guide) {
       if (Math.hypot(p.x - this.guide.a.x, p.y - this.guide.a.y) > 15) this.guideMoved = true;
+      const g = this.guide;
+      if (g.from && g.start) {
+        // In Richtung der Wand gezogen: Dicke und Achse der Wand übernehmen. Quer dazu bleibt die eingestellte Dicke.
+        const drawn = (Math.atan2(p.y - g.start.y, p.x - g.start.x) * 180) / Math.PI;
+        const off = Math.abs(((drawn - g.from.angle + 90 + 3600) % 180) - 90);
+        const along = this.guideMoved && off <= 25 && !event.shiftKey;
+        g.a = along ? g.from.center : g.start;
+        g.thickness = along ? Math.min(80, Math.max(4, g.from.thickness)) : g.own;
+        if (along) this.refAngle = g.from.angle;
+      }
       this.guide.b = this.guide.remove ? this.snap(this.guide.a, p) : this.constrain(this.guide.a, p, event.shiftKey);
       this.render();
     } else if (this.drag && this.selected) {
@@ -1697,7 +1713,9 @@ export class Editor {
       } else {
         this.remember();
         const [a, b] = this.joinWalls(guide.a, guide.b);
-        this.plan.walls.push({ a, b, thickness: this.thickness() });
+        const thickness = guide.thickness ?? this.thickness();
+        if (thickness !== this.thickness()) this.ui.wallThickness.value = String(thickness);
+        this.plan.walls.push({ a, b, thickness });
         this.selected = { kind: "wall", index: this.plan.walls.length - 1 };
       }
     }
