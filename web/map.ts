@@ -163,7 +163,7 @@ export function initMap(editor: Editor) {
     if (s && located) {
       editor.change((plan) => {
         plan.site = { address, lat: s.lat, lon: s.lon, rotation: s.rotation };
-        plan.compass = { north: (360 - s.rotation) % 360, show: plan.compass?.show ?? true };
+        plan.compass = { north: (360 - s.rotation) % 360, show: true };
       });
     }
     dialog.close();
