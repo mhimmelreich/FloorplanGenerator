@@ -175,3 +175,14 @@ input.narrow { width: 62px; }
 .admin-actions button { padding: 5px 10px; font-size: 13.5px; }
 #admin-status { min-height: 20px; margin: 12px 0 0; }
 #admin-status.error, #account-status.error { color: #a3372f; }
+
+.history li { display: flex; gap: 6px; align-items: stretch; }
+.history li button.open { flex: 1 1 auto; min-width: 0; width: auto; }
+.history li .act { flex: 0 0 auto; width: auto; padding: 6px 10px; font-size: 13.5px; }
+.history li button.act { display: inline-flex; align-items: center; background: #fff; color: var(--accent); border-color: var(--line); }
+.history li button.act:hover { border-color: var(--accent); }
+.history li button.act.danger { color: #fff; background: #a3372f; border-color: #a3372f; }
+.history li select.act { border: 1px solid var(--line); border-radius: 6px; background: #fff; font: inherit; font-size: 13.5px; max-width: 170px; }
+.history li .rename-input { flex: 1 1 auto; min-width: 0; font: inherit; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 6px; }
+.history .badge.plain { background: #efece6; color: var(--muted); }
+@media (max-width: 700px) { .history li { flex-wrap: wrap; } .history li button.open { flex-basis: 100%; } }

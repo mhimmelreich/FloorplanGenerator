@@ -715,16 +715,34 @@ interface HistoryEntry {
   title: string;
   rooms: string[];
   edited: boolean;
+  team?: string;
+  teamName?: string;
+  by?: string;
 }
 
 async function loadHistory() {
   try {
-    const entries: HistoryEntry[] = await readJson(await fetch("/api/history"));
+    const data: { entries: HistoryEntry[]; teams: { id: string; name: string }[]; admin: boolean } = await readJson(await fetch("/api/history"));
+    const change = async (id: string, method: string, body?: unknown) => {
+      try {
+        await readJson(
+          await fetch(`/api/history/${id}`, {
+            method,
+            headers: body ? { "content-type": "application/json" } : undefined,
+            body: body ? JSON.stringify(body) : undefined,
+          }),
+        );
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "Das hat nicht geklappt.", true);
+      }
+      void loadHistory();
+    };
     const list = $("history-list");
     list.replaceChildren();
-    for (const entry of entries) {
+    for (const entry of data.entries) {
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "open";
       const when = document.createElement("span");
       when.className = "when";
       when.textContent = new Date(entry.time).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
@@ -732,18 +750,77 @@ async function loadHistory() {
       what.className = "what";
       what.textContent = [entry.title, entry.rooms.join(", ")].filter(Boolean).join(" · ");
       button.append(when, what);
-      if (entry.edited) {
-        const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent = "bearbeitet";
-        button.append(badge);
-      }
+      const badge = (text: string, cls = "") => {
+        const el = document.createElement("span");
+        el.className = `badge ${cls}`;
+        el.textContent = text;
+        button.append(el);
+      };
+      if (entry.by) badge(entry.by, "plain");
+      if (entry.edited) badge("bearbeitet");
       button.addEventListener("click", () => void openSaved(entry.id));
       const item = document.createElement("li");
       item.append(button);
+
+      // Umbenennen: Das Namensfeld erscheint an Ort und Stelle
+      const rename = document.createElement("button");
+      rename.type = "button";
+      rename.className = "secondary act rename";
+      rename.textContent = "Umbenennen";
+      rename.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = entry.title;
+        input.className = "rename-input";
+        const done = (save: boolean) => {
+          if (save && input.value.trim() !== entry.title) void change(entry.id, "PATCH", { name: input.value });
+          else void loadHistory();
+        };
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") done(true);
+          if (e.key === "Escape") done(false);
+        });
+        input.addEventListener("blur", () => done(true));
+        button.replaceWith(input);
+        input.focus();
+        input.select();
+      });
+      item.append(rename);
+
+      if (data.admin && data.teams.length > 1) {
+        const team = document.createElement("select");
+        team.className = "act team";
+        team.title = "In ein anderes Team verschieben";
+        for (const t of data.teams) team.append(new Option(t.name, t.id));
+        team.value = entry.team ?? "";
+        team.addEventListener("change", () => void change(entry.id, "PATCH", { team: team.value }));
+        item.append(team);
+      }
+
+      // Löschen verlangt einen zweiten Klick, weil es sich nicht rückgängig machen lässt
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary act remove";
+      remove.textContent = "Löschen";
+      let armed = 0;
+      remove.addEventListener("click", () => {
+        if (armed) {
+          clearTimeout(armed);
+          void change(entry.id, "DELETE");
+          return;
+        }
+        remove.textContent = "Wirklich löschen?";
+        remove.classList.add("danger");
+        armed = window.setTimeout(() => {
+          armed = 0;
+          remove.textContent = "Löschen";
+          remove.classList.remove("danger");
+        }, 4000);
+      });
+      item.append(remove);
       list.append(item);
     }
-    $("history").hidden = !entries.length;
+    $("history").hidden = !data.entries.length;
   } catch {
     $("history").hidden = true;
   }

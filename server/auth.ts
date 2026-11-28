@@ -43,6 +43,10 @@ export interface Auth {
   begin(user: User | undefined, id: string): string | undefined;
   /** Schließt eine Analyse ab und hält ihre Kosten fest */
   finish(user: User | undefined, id: string, ok: boolean, usd?: number): void;
+  isAdmin(user: User | undefined): boolean;
+  teams(): { id: string; name: string }[];
+  /** Team, dem Erkennungen aus der Zeit vor den Benutzerkonten gehören */
+  legacyTeam(): string | undefined;
 }
 
 const hashPassword = (password: string) => {
@@ -72,7 +76,7 @@ export function setupAuth(app: Express): Auth {
   const password = process.env.APP_PASSWORD;
   if (!password) {
     app.get("/api/auth/state", (_req, res) => res.json({ enabled: false }));
-    return { user: () => undefined, begin: () => undefined, finish: () => {} };
+    return { user: () => undefined, begin: () => undefined, finish: () => {}, isAdmin: () => true, teams: () => [], legacyTeam: () => undefined };
   }
   app.set("trust proxy", true);
 
@@ -495,6 +499,9 @@ export function setupAuth(app: Express): Auth {
 
   return {
     user: (res) => res.locals.user as User | undefined,
+    isAdmin: (user) => !!user && isAdmin(user),
+    teams: () => accounts.teams.map(({ id, name }) => ({ id, name })),
+    legacyTeam: () => firstAdmin()?.team,
     begin(user, id) {
       if (!user) return undefined;
       const q = quota(user);

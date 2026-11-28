@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { setupAuth } from "./auth.ts";
+import { setupAuth, type User } from "./auth.ts";
 import { analyzeFloorPlan, AnalyzeError } from "./analyze.ts";
 import { FloorPlan, upgradePlan, Banner } from "../shared/schema.ts";
 
@@ -67,7 +67,7 @@ app.post("/api/analyze", async (req, res) => {
     title: typeof title === "string" ? title : undefined,
   }).then(
     ({ plan, cost }) => {
-      job.saved = saveDebug(match[2], mediaType, plan);
+      job.saved = saveDebug(match[2], mediaType, plan, user);
       job.status = "done";
       job.plan = plan;
       job.cost = cost;
@@ -116,7 +116,7 @@ setInterval(() => {
 }, 600_000).unref();
 
 /** Legt Eingabebild und erkanntes Modell ab, wenn FLOORPLAN_DEBUG_DIR gesetzt ist. */
-function saveDebug(imageBase64: string, mediaType: string, plan: unknown): string | undefined {
+function saveDebug(imageBase64: string, mediaType: string, plan: unknown, user?: User): string | undefined {
   const dir = process.env.FLOORPLAN_DEBUG_DIR;
   if (!dir) return undefined;
   try {
@@ -124,6 +124,7 @@ function saveDebug(imageBase64: string, mediaType: string, plan: unknown): strin
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     fs.writeFileSync(path.join(dir, `${stamp}.${mediaType.split("/")[1]}`), Buffer.from(imageBase64, "base64"));
     fs.writeFileSync(path.join(dir, `${stamp}.json`), JSON.stringify(plan, null, 2));
+    if (user) writeMeta(dir, stamp, { team: user.team, user: user.id, userName: user.name });
     return stamp;
   } catch (error) {
     console.error("Debug-Ablage fehlgeschlagen:", error);
@@ -150,36 +151,91 @@ function readSaved(dir: string, id: string): { plan: FloorPlan; edited: boolean 
   return undefined;
 }
 
+/** Zuordnung einer Erkennung: Team, Ersteller und ein frei vergebener Name */
+interface Meta {
+  team?: string;
+  user?: string;
+  userName?: string;
+  name?: string;
+}
+const metaFile = (dir: string, id: string) => path.join(dir, `${id}.meta.json`);
+function readMeta(dir: string, id: string): Meta {
+  try {
+    return JSON.parse(fs.readFileSync(metaFile(dir, id), "utf8"));
+  } catch {
+    return {};
+  }
+}
+function writeMeta(dir: string, id: string, meta: Meta) {
+  fs.writeFileSync(metaFile(dir, id), JSON.stringify(meta, null, 2));
+}
+/** Team einer Erkennung; ältere ohne Zuordnung gehören zum Team des ersten Admins */
+const teamOf = (meta: Meta) => meta.team ?? auth.legacyTeam();
+
+/** Prüft, ob es die Erkennung gibt und der angemeldete Benutzer sie sehen darf: Admins alle, sonst nur die des eigenen Teams */
+function savedFor(req: express.Request, res: express.Response): { dir: string; id: string } | undefined {
+  const dir = historyDir();
+  const id = String(req.params.id);
+  const user = auth.user(res);
+  const exists = dir && STAMP.test(id) && fs.existsSync(path.join(dir, `${id}.json`));
+  if (!dir || !exists || (user && !auth.isAdmin(user) && teamOf(readMeta(dir, id)) !== user.team)) {
+    res.status(404).json({ error: "Diese gespeicherte Erkennung gibt es nicht mehr." });
+    return undefined;
+  }
+  return { dir, id };
+}
+
 app.get("/api/history", (_req, res) => {
   const dir = historyDir();
   if (!dir || !fs.existsSync(dir)) {
-    res.json([]);
+    res.json({ entries: [], teams: [], admin: false });
     return;
   }
+  const user = auth.user(res);
+  const admin = auth.isAdmin(user);
+  const teams = auth.teams();
   const ids = fs
     .readdirSync(dir)
-    .filter((name) => name.endsWith(".json") && !name.endsWith(".edit.json"))
+    .filter((name) => name.endsWith(".json") && !name.endsWith(".edit.json") && !name.endsWith(".meta.json"))
     .map((name) => name.slice(0, -5))
     .filter((id) => STAMP.test(id))
     .sort()
-    .reverse()
-    .slice(0, 40);
-  res.json(
-    ids.flatMap((id) => {
+    .reverse();
+  const entries = ids
+    .flatMap((id) => {
+      const meta = readMeta(dir, id);
+      const team = teamOf(meta);
+      if (user && !admin && team !== user.team) return [];
+      return [{ id, meta, team }];
+    })
+    .slice(0, 60)
+    .flatMap(({ id, meta, team }) => {
       const saved = readSaved(dir, id);
       if (!saved) return [];
       // 2026-11-27T20-12-36-123Z -> ISO-Zeit
       const time = id.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d+)Z$/, "T$1:$2:$3.$4Z");
-      return [{ id, time, title: saved.plan.title, rooms: saved.plan.rooms.map((r) => r.name), edited: saved.edited }];
-    }),
-  );
+      return [
+        {
+          id,
+          time,
+          title: meta.name || saved.plan.title,
+          rooms: saved.plan.rooms.map((r) => r.name),
+          edited: saved.edited,
+          team,
+          teamName: teams.find((t) => t.id === team)?.name,
+          by: meta.userName,
+        },
+      ];
+    });
+  res.json({ entries, teams: admin ? teams : [], admin });
 });
 
 app.get("/api/history/:id", (req, res) => {
-  const dir = historyDir();
-  const id = req.params.id;
-  const saved = dir && STAMP.test(id) ? readSaved(dir, id) : undefined;
-  if (!dir || !saved) {
+  const found = savedFor(req, res);
+  if (!found) return;
+  const { dir, id } = found;
+  const saved = readSaved(dir, id);
+  if (!saved) {
     res.status(404).json({ error: "Diese gespeicherte Erkennung gibt es nicht mehr." });
     return;
   }
@@ -191,14 +247,38 @@ app.get("/api/history/:id", (req, res) => {
   res.json({ plan: saved.plan, image, edited: saved.edited });
 });
 
+/** Umbenennen und, für Admins, in ein anderes Team verschieben */
+app.patch("/api/history/:id", (req, res) => {
+  const found = savedFor(req, res);
+  if (!found) return;
+  const meta = readMeta(found.dir, found.id);
+  if (typeof req.body?.name === "string") meta.name = req.body.name.trim().slice(0, 80);
+  if (typeof req.body?.team === "string") {
+    if (!auth.isAdmin(auth.user(res)) || !auth.teams().some((t) => t.id === req.body.team)) {
+      res.status(403).json({ error: "Verschieben dürfen nur Administratoren, und nur in ein vorhandenes Team." });
+      return;
+    }
+    meta.team = req.body.team;
+  }
+  writeMeta(found.dir, found.id, meta);
+  res.json({ ok: true });
+});
+
+/** Löscht eine Erkennung samt Bild, bearbeitetem Stand und Zuordnung */
+app.delete("/api/history/:id", (req, res) => {
+  const found = savedFor(req, res);
+  if (!found) return;
+  for (const ext of ["json", "edit.json", "meta.json", "jpeg", "png", "webp"]) {
+    fs.rmSync(path.join(found.dir, `${found.id}.${ext}`), { force: true });
+  }
+  res.json({ ok: true });
+});
+
 /** Speichert den bearbeiteten Stand zu einer Erkennung. Die Erkennung selbst bleibt erhalten. */
 app.put("/api/history/:id", (req, res) => {
-  const dir = historyDir();
-  const id = req.params.id;
-  if (!dir || !STAMP.test(id) || !fs.existsSync(path.join(dir, `${id}.json`))) {
-    res.status(404).json({ error: "Diese gespeicherte Erkennung gibt es nicht mehr." });
-    return;
-  }
+  const found = savedFor(req, res);
+  if (!found) return;
+  const { dir, id } = found;
   const parsed = FloorPlan.safeParse(req.body?.plan);
   if (!parsed.success) {
     res.status(400).json({ error: "Der Plan hat nicht das erwartete Format." });
@@ -209,9 +289,9 @@ app.put("/api/history/:id", (req, res) => {
 });
 
 app.delete("/api/history/:id/edit", (req, res) => {
-  const dir = historyDir();
-  const id = req.params.id;
-  if (dir && STAMP.test(id)) fs.rmSync(path.join(dir, `${id}.edit.json`), { force: true });
+  const found = savedFor(req, res);
+  if (!found) return;
+  fs.rmSync(path.join(found.dir, `${found.id}.edit.json`), { force: true });
   res.json({ ok: true });
 });
 
