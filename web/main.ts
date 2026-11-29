@@ -1,3 +1,4 @@
+import { toExchange } from "../shared/exchange.ts";
 import { straighten } from "../shared/straighten.ts";
 import { imagePdf } from "./pdf.ts";
 import { initArea } from "./area.ts";
@@ -1163,6 +1164,11 @@ const fileName = () => (editor.currentPlan()?.title.trim().replace(/[^\p{L}\p{N}
 
 $("png").addEventListener("click", async () => {
   (await rasterize(2480)).toBlob((blob) => blob && download(blob, `${fileName()}.png`), "image/png");
+});
+
+$("exchange").addEventListener("click", () => {
+  const plan = editor.currentPlan();
+  if (plan) download(new Blob([JSON.stringify(toExchange(plan), null, 2)], { type: "application/json" }), `${fileName()}.planwandler.json`);
 });
 
 $("pdf").addEventListener("click", async () => {
