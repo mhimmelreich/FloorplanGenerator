@@ -76,6 +76,11 @@ export const Room = z.object({
   style: TextStyle.optional(),
   /** Nur im Editor: Bodenbelag und Deckkraft (0 bis 1). Ohne Angabe Belag nach Raumart, voll deckend. */
   floor: z.object({ kind: z.enum(FLOOR_KINDS).optional(), opacity: z.number().optional() }).optional(),
+  /** Nur im Editor, für die Wohnflächenaufstellung: Anrechnung in Prozent. Ohne Angabe 100, bei Balkon und Terrasse 25. */
+  share: z.number().optional(),
+  /** Nur im Editor: Fläche in m² mit lichter Höhe von 1 bis unter 2 m (zählt zur Hälfte) und unter 1 m (zählt nicht) */
+  half: z.number().optional(),
+  none: z.number().optional(),
   id: z.string().describe("Eindeutige Kennung, z. B. 'r1'"),
   name: z.string().describe("Beschriftung wie im Plan, z. B. 'Wohnen', 'Küche', 'Bad'"),
   type: z.enum(ROOM_TYPES),
@@ -320,7 +325,7 @@ export function upgradePlan(raw: unknown): FloorPlan {
 
 /** Das Schema für die Erkennung: ohne Felder, die nur der Editor setzt. */
 export const RecognizedPlan = FloorPlan.omit({ banner: true, note: true, titlePos: true, notePos: true, dimNote: true, site: true, look: true, texts: true, compass: true }).extend({
-  rooms: z.array(Room.omit({ style: true, floor: true })), doors: z.array(Door.omit({ leaf: true })), windows: z.array(
+  rooms: z.array(Room.omit({ style: true, floor: true, share: true, half: true, none: true })), doors: z.array(Door.omit({ leaf: true })), windows: z.array(
     Window.omit({ sill: true }).extend({
       depth: z
         .number()

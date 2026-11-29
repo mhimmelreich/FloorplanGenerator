@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { after, before, test } from "node:test";
 import { startApp, type App } from "./harness.ts";
 
@@ -50,6 +51,28 @@ test("Eigene Wand ziehen rastet an die Wände", async () => {
   assert.equal(walls.length, before + 1);
   const w = walls.at(-1);
   assert.equal(Math.abs(w.a.y - w.b.y) < 0.01, true, "Wand liegt waagerecht");
+});
+
+test("Wohnflächenaufstellung rechnet Balkon anteilig und Schrägen ab", async () => {
+  await app.page.click("#area-open");
+  const total = async () => Number((await app.page.locator("#area-total").textContent())!.replace(",", "."));
+  const before = await total();
+  assert.ok(before > 50 && before < 150, `Summe ${before}`);
+  const row = app.page.locator("#area-table tbody tr", { hasText: "Eltern" });
+  await row.locator('[data-field="none"]').fill("2");
+  await row.locator('[data-field="none"]').blur();
+  assert.ok(Math.abs((await total()) - (before - 2)) < 0.011);
+  await app.page.click("#area-close");
+});
+
+test("PDF-Export liefert ein PDF im Format A4 quer", async () => {
+  await app.page.click("#dl");
+  const [file] = await Promise.all([app.page.waitForEvent("download"), app.page.click("#pdf")]);
+  const data = fs.readFileSync(await file.path());
+  assert.equal(data.subarray(0, 5).toString(), "%PDF-");
+  assert.ok(data.includes("/MediaBox [0 0 841.89 595.28]"));
+  assert.ok(data.length > 100000);
+  fs.copyFileSync(await file.path(), process.env.E2E_PDF || "/dev/null");
 });
 
 test("3D-Ansicht öffnet sich", async () => {

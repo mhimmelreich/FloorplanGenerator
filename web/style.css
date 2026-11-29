@@ -329,3 +329,15 @@ body { padding-bottom: 28px; }
 .bodycells .cell select.shape { flex: 0 0 auto; width: auto; }
 #save[data-state="saved"] { opacity: 0.75; }
 #save[data-state="error"] { background: #b3261e; border-color: #b3261e; }
+.areadialog { width: min(860px, 94vw); max-height: 90vh; padding: 0; border: 1px solid var(--line); border-radius: 12px; }
+.areadialog[open] { display: flex; flex-direction: column; }
+.areadialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.areadialog-body { overflow: auto; padding: 4px 14px 10px; }
+.areatable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.areatable th, .areatable td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.areatable th:first-child, .areatable td:first-child { text-align: left; }
+.areatable th { font-weight: 600; font-size: 12px; }
+.areatable input { width: 64px; text-align: right; padding: 3px 5px; }
+.areatable tfoot td { font-weight: 700; border-bottom: none; }
+#area-open { --ic: url("/icons/ruler.svg"); }
+.areadialog button { white-space: nowrap; }

@@ -1,3 +1,5 @@
+import { imagePdf } from "./pdf.ts";
+import { initArea } from "./area.ts";
 import { initAccount } from "./account.ts";
 import * as pdfjs from "pdfjs-dist";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -1034,25 +1036,48 @@ $("dl").addEventListener("click", (event) => {
 document.addEventListener("click", () => ($("dl-menu").hidden = true));
 
 $("svg").addEventListener("click", () => {
-  download(new Blob([editor.exportSvg()], { type: "image/svg+xml" }), "exposeplan.svg");
+  download(new Blob([editor.exportSvg()], { type: "image/svg+xml" }), `${fileName()}.svg`);
 });
 
-$("png").addEventListener("click", async () => {
+/** Rastert die Grafik im Format A4 quer in der gewünschten Breite */
+async function rasterize(width: number): Promise<HTMLCanvasElement> {
   const image = new Image();
   const url = URL.createObjectURL(new Blob([editor.exportSvg()], { type: "image/svg+xml" }));
   image.src = url;
   await image.decode();
   const canvas = document.createElement("canvas");
-  canvas.width = 2480;
-  canvas.height = 1754;
-  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  canvas.width = width;
+  canvas.height = Math.round(width / Math.SQRT2);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   URL.revokeObjectURL(url);
-  canvas.toBlob((blob) => blob && download(blob, "exposeplan.png"), "image/png");
+  return canvas;
+}
+
+const fileName = () => (editor.currentPlan()?.title.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").replace(/\s+/g, "-") || "exposeplan").slice(0, 60);
+
+$("png").addEventListener("click", async () => {
+  (await rasterize(2480)).toBlob((blob) => blob && download(blob, `${fileName()}.png`), "image/png");
+});
+
+$("pdf").addEventListener("click", async () => {
+  try {
+    // 400 dpi auf A4 quer
+    const canvas = await rasterize(4677);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.95));
+    if (!blob) throw new Error("leer");
+    download(imagePdf(new Uint8Array(await blob.arrayBuffer()), canvas.width, canvas.height, editor.currentPlan()?.title ?? "Grundriss"), `${fileName()}.pdf`);
+  } catch {
+    setStatus("Das PDF konnte nicht erzeugt werden.", true);
+  }
 });
 
 initBanner(editor);
 initLibrary(editor);
 initMap(editor);
+initArea(editor);
 $("clear-swings").addEventListener("click", () => {
   let count = 0;
   editor.change((plan) => (count = clearDoorSwings(plan)));

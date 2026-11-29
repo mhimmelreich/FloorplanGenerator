@@ -55,10 +55,12 @@
         <span id="tabtools" class="tabtools" hidden>
           <button id="e-undo" class="secondary" type="button" title="Letzte Änderung zurücknehmen (Strg+Z)">Rückgängig</button>
           <button id="save" type="button" title="Speichert deinen Bearbeitungsstand zu dieser Erkennung (Strg+S)">Stand speichern</button>
+          <button id="area-open" class="secondary" type="button" title="Wohnflächenaufstellung: Flächen je Raum und Summe">Wohnfläche</button>
           <span class="dl">
-            <button id="dl" type="button" title="Plan als Bild herunterladen">Herunterladen</button>
+            <button id="dl" type="button" title="Plan als PDF oder Bild herunterladen">Herunterladen</button>
             <span id="dl-menu" class="dl-menu" hidden>
-              <button id="png" type="button">PNG (Bild, A4 quer)</button>
+              <button id="pdf" type="button" title="A4 quer mit 400 dpi, fertig für den Druck">PDF (Druck, A4 quer)</button>
+              <button id="png" class="secondary" type="button">PNG (Bild, A4 quer)</button>
               <button id="svg" class="secondary" type="button">SVG (Vektor)</button>
             </span>
           </span>
@@ -371,6 +373,19 @@
     <script type="module" src="./main.ts"></script>
   <div id="tip" class="tip" hidden></div>
   <div id="ctxmenu" class="ctxmenu" hidden></div>
+<dialog id="areadialog" class="areadialog">
+  <div class="mapdialog-head"><strong>Wohnflächenaufstellung</strong> <span class="info" tabindex="0" data-tip="Angelehnt an die Wohnflächenverordnung. Die Grundfläche ist die Fläche zwischen den Wänden. Schächte, Pfeiler und Säulen über 0,1 m² werden abgezogen. Unter Schrägen zählt die Fläche mit 1 bis unter 2 m Höhe zur Hälfte, unter 1 m gar nicht: beide Flächen trägst du je Raum ein. Balkon und Terrasse zählen üblich zu einem Viertel, höchstens zur Hälfte. Die Werte ersetzen kein Aufmaß.">i</span></div>
+  <div class="areadialog-body">
+    <table id="area-table" class="areatable"></table>
+  </div>
+  <div class="mapdialog-foot">
+    <span id="area-status" class="minihint"></span>
+    <span class="grow"></span>
+    <button id="area-copy" class="secondary" type="button" title="Tabelle in die Zwischenablage, zum Einfügen in Word oder Excel">Kopieren</button>
+    <button id="area-csv" class="secondary" type="button">Als CSV</button>
+    <button id="area-close" type="button">Schließen</button>
+  </div>
+</dialog>
 <dialog id="mapdialog" class="mapdialog">
   <div class="mapdialog-head"><strong>Plan auf der Karte ausrichten</strong> <span class="info" tabindex="0" data-tip="Den Plan mit der Maus auf das Gebäude ziehen und mit dem Regler drehen, bis die Umrisse passen. Der rote Pfeil zeigt die Oberkante des Plans. „Übernehmen“ trägt die Nordrichtung ein.">i</span>
     <input id="map-address" type="text" class="mapaddress" placeholder="Straße Hausnummer, PLZ Ort" />
