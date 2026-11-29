@@ -695,15 +695,69 @@ interface Cost {
 
 /** Kennung der gespeicherten Erkennung, zu der das gezeigte Ergebnis gehört */
 let savedId: string | undefined;
+/** Zuletzt gespeicherter Stand als JSON, zum Vergleich für das automatische Speichern */
+let storedPlan: string | undefined;
+let saving = false;
+
+function setSaveState(state: "none" | "saved" | "saving" | "error") {
+  const save = $<HTMLButtonElement>("save");
+  save.dataset.state = state;
+  save.textContent = state === "saved" ? "Gespeichert" : state === "saving" ? "Speichert …" : state === "error" ? "Erneut speichern" : "Stand speichern";
+}
+
+/** Speichert den Bearbeitungsstand, wenn er sich seit dem letzten Speichern geändert hat. */
+async function saveNow(manual = false): Promise<boolean> {
+  if (!savedId || saving) return false;
+  const plan = editor.currentPlan();
+  const json = JSON.stringify(plan);
+  if (!plan || (json === storedPlan && !manual)) return true;
+  const id = savedId;
+  saving = true;
+  setSaveState("saving");
+  try {
+    await readJson(await fetch(`/api/history/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: json === undefined ? "{}" : `{"plan":${json}}`, keepalive: json.length < 60000 }));
+    if (savedId === id) {
+      storedPlan = json;
+      setSaveState(JSON.stringify(editor.currentPlan()) === json ? "saved" : "none");
+    }
+    return true;
+  } catch (error) {
+    if (savedId === id) setSaveState("error");
+    if (manual) setStatus(error instanceof Error ? error.message : "Speichern fehlgeschlagen.", true);
+    return false;
+  } finally {
+    saving = false;
+  }
+}
+
+// Automatisch speichern: kurz nach jeder Änderung, nicht mitten in einem Zug mit der Maus
+let pointerDown = false;
+window.addEventListener("pointerdown", () => (pointerDown = true), true);
+window.addEventListener("pointerup", () => (pointerDown = false), true);
+window.addEventListener("pointercancel", () => (pointerDown = false), true);
+setInterval(() => {
+  if (!savedId || saving || pointerDown) return;
+  const changed = JSON.stringify(editor.currentPlan()) !== storedPlan;
+  if (changed) void saveNow();
+}, 1500);
+// Beim Verlassen oder Verdecken der Seite sofort sichern
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void saveNow();
+});
+window.addEventListener("pagehide", () => void saveNow());
 
 function show(plan: FloorPlan, cost?: Cost, image?: string, saved?: string) {
   savedId = saved;
   $("savebar").hidden = !saved;
   const save = $<HTMLButtonElement>("save");
   save.disabled = !saved;
-  save.title = saved ? "Speichert deinen Bearbeitungsstand zu dieser Erkennung (Strg+S)" : "Nur für gespeicherte Erkennungen: Das Beispiel lässt sich nicht speichern.";
+  save.title = saved ? "Dein Stand wird automatisch gespeichert. Ein Klick speichert sofort (Strg+S)." : "Nur für gespeicherte Erkennungen: Das Beispiel lässt sich nicht speichern.";
   editor.setPlan(plan);
   editor.setTrace(image, plan);
+  // Stand, der auf dem Server liegt: Basis für das automatische Speichern
+  storedPlan = saved ? JSON.stringify(editor.currentPlan()) : undefined;
+  setSaveState(saved ? "saved" : "none");
+  history.replaceState(null, "", saved ? `#plan=${saved}` : location.pathname + location.search);
   costLine.hidden = !cost;
   if (cost) {
     const tokens = `${cost.inputTokens.toLocaleString("de-DE")} Eingabe- und ${cost.outputTokens.toLocaleString("de-DE")} Ausgabe-Token, ${cost.model}`;
@@ -941,20 +995,7 @@ async function openSaved(id: string) {
 }
 
 $("save").addEventListener("click", async () => {
-  if (!savedId) return;
-  try {
-    await readJson(
-      await fetch(`/api/history/${savedId}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ plan: editor.currentPlan() }),
-      }),
-    );
-    setStatus("Stand gespeichert. Er steht auf der Startseite unter „Gespeicherte Erkennungen“.");
-    void loadHistory();
-  } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Speichern fehlgeschlagen.", true);
-  }
+  if (await saveNow(true)) void loadHistory();
 });
 
 $("revert").addEventListener("click", async () => {
@@ -969,6 +1010,11 @@ $("revert").addEventListener("click", async () => {
 });
 
 void loadHistory();
+// Nach dem Neuladen die zuletzt geöffnete Erkennung wieder öffnen
+{
+  const reopen = /^#plan=([\w-]+)$/.exec(location.hash)?.[1];
+  if (reopen) void openSaved(reopen);
+}
 
 // ---------- Herunterladen ----------
 
@@ -1056,7 +1102,8 @@ void initAccount();
 // Nach einer Aktualisierung der App lassen sich Module einer noch offenen Seite nicht mehr nachladen
 window.addEventListener("vite:preloadError", () => {
   const toast = $("toast");
-  toast.textContent = "Die App wurde aktualisiert. Bitte den Stand speichern und die Seite neu laden.";
+  void saveNow();
+  toast.textContent = "Die App wurde aktualisiert. Dein Stand wird automatisch gespeichert, bitte die Seite neu laden.";
   toast.hidden = false;
-  setStatus("Die App wurde aktualisiert. Bitte den Stand speichern und die Seite neu laden.", true);
+  setStatus("Die App wurde aktualisiert. Dein Stand wird automatisch gespeichert, bitte die Seite neu laden.", true);
 });

@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { startApp, type App } from "./harness.ts";
+
+let app: App;
+before(async () => {
+  app = await startApp();
+});
+after(async () => {
+  assert.deepEqual(app.errors, [], "Fehler in der Browser-Konsole");
+  await app.close();
+});
+
+const cells = () =>
+  app.page.evaluate(() => [...document.querySelectorAll("#body-cells .cell:not(.head)")].map((r) => [r.querySelector("select")!.value, r.querySelector<HTMLInputElement>("input[type=number]")!.value]));
+
+test("gespeicherte Erkennung öffnet sich über die Adresse", async () => {
+  assert.equal(await app.page.locator("#save").textContent(), "Gespeichert");
+  assert.equal((await app.stored()).rooms.length > 3, true);
+});
+
+test("Schacht aufziehen, teilen und Arten vergeben", async () => {
+  await app.page.click('[data-tool="body-add"]');
+  await app.drag([866, 4], [904, 27]);
+  assert.equal((await cells()).length, 1);
+  const items = await app.menu(880, 12, "Schacht teilen");
+  assert.ok(items.some((t) => t.includes("Maße eingeben")));
+  assert.equal((await cells()).length, 2);
+  await app.menu(870, 12, "Art: Schornstein");
+  await app.menu(895, 12, "Art: Abluft");
+  assert.deepEqual((await cells()).map((c) => c[0]), ["flue", "exhaust"]);
+});
+
+test("Änderungen werden automatisch gespeichert und überstehen ein Neuladen", async () => {
+  await app.settled();
+  const shafts = (await app.stored()).furniture.filter((f: any) => f.type === "shaft");
+  assert.deepEqual(shafts.at(-1).cells.map((c: any) => c.kind), ["flue", "exhaust"]);
+  await app.open();
+  await app.click(880, 12);
+  assert.equal((await cells()).length, 2);
+});
+
+test("Eigene Wand ziehen rastet an die Wände", async () => {
+  await app.page.keyboard.press("Escape");
+  const before = (await app.stored()).walls.length;
+  await app.page.click('[data-tool="wall-add"]');
+  await app.drag([100, 200], [250, 206]);
+  await app.settled();
+  const walls = (await app.stored()).walls;
+  assert.equal(walls.length, before + 1);
+  const w = walls.at(-1);
+  assert.equal(Math.abs(w.a.y - w.b.y) < 0.01, true, "Wand liegt waagerecht");
+});
+
+test("3D-Ansicht öffnet sich", async () => {
+  await app.page.click('[data-view="3d"]');
+  await app.page.waitForSelector("#stage3d canvas", { timeout: 15000 });
+});

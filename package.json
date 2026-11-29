@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Wandelt technische Grundrisse automatisch in Exposé-Grafiken um",
+  "description": "Wandelt technische Grundrisse automatisch in Expos\u00e9-Grafiken um",
   "scripts": {
     "dev": "concurrently -k \"tsx watch server/index.ts\" \"vite\"",
     "build": "vite build",
     "start": "tsx server/index.ts",
     "render": "tsx scripts/render.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "test:e2e": "tsx --test test/e2e/*.e2e.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

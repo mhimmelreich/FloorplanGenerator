@@ -10,5 +10,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["shared", "server", "web", "scripts", "test"]
+  "include": ["shared", "server", "web", "scripts", "test"],
+  "exclude": ["test/e2e"]
 }

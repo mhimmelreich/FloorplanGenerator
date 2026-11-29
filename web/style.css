@@ -327,3 +327,5 @@ body { padding-bottom: 28px; }
 .bodycells .cell input:disabled { background: #f1f2f4; color: #9aa1a9; }
 .bodycells .cell .opening { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .bodycells .cell select.shape { flex: 0 0 auto; width: auto; }
+#save[data-state="saved"] { opacity: 0.75; }
+#save[data-state="error"] { background: #b3261e; border-color: #b3261e; }
