@@ -50,17 +50,16 @@ export function shaftSpans(f: Pick<Furniture, "w" | "h" | "cells" | "row">): { a
   return { along, spans };
 }
 
-/**
- * Baukörper mit Schächten in der Draufsicht. Zeichen wie in Bauplänen üblich: Schornstein mit halb
- * geschwärzter Öffnung, Abluft mit einer Diagonale, Zuluft mit Kreuz, Installationsschacht als freie Öffnung.
- */
-function shaftCells(w: number, h: number, f: Furniture): string {
-  const cells = f.cells!;
+/** Lichte Öffnung eines Schachts im Baukörper, um den Mittelpunkt des Baukörpers, in cm */
+export type ShaftOpening = { kind: NonNullable<Furniture["cells"]>[number]["kind"]; cx: number; cy: number } & ({ r: number } | { x0: number; y0: number; x1: number; y1: number });
+
+/** Die Öffnungen aller Schächte eines Baukörpers. Massive Teile und zu schmale Schächte haben keine. */
+export function shaftOpenings(w: number, h: number, f: Pick<Furniture, "cells" | "row" | "round">): ShaftOpening[] {
+  const cells = f.cells ?? [];
   const { along, spans } = shaftSpans({ ...f, w, h });
   const depth = along ? h : w;
   const single = cells.length === 1;
-  const ink = "#3a3a3a";
-  let s = f.round && single ? `<ellipse cx="0" cy="0" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${WALL_COLOR}"/>` : rect(-w / 2, -h / 2, w, h, WALL_COLOR);
+  const out: ShaftOpening[] = [];
   cells.forEach((cell, i) => {
     if (cell.kind === "solid") return;
     const [from, to] = spans[i];
@@ -75,16 +74,11 @@ function shaftCells(w: number, h: number, f: Furniture): string {
     if (x1 - x0 < 1 || y1 - y0 < 1) return;
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
-    const line = `stroke="${ink}" stroke-width="1"`;
     if (cell.round || (f.round && single)) {
       // Durchmesser nach Angabe, höchstens so groß, dass ringsum noch 1 cm Wand bleibt
       const most = Math.min(to - from, depth) / 2 - 1;
       const r = cell.d && cell.d > 0 ? Math.max(1, Math.min(cell.d / 2, most)) : Math.min(x1 - x0, y1 - y0) / 2;
-      const k = r * Math.SQRT1_2;
-      s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#ffffff" ${line}/>`;
-      if (cell.kind === "flue") s += `<path d="M${n(cx - k)} ${n(cy - k)}A${n(r)} ${n(r)} 0 0 0 ${n(cx + k)} ${n(cy + k)}Z" fill="${ink}"/>`;
-      if (cell.kind === "exhaust" || cell.kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy + k)}L${n(cx + k)} ${n(cy - k)}" ${line} fill="none"/>`;
-      if (cell.kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy - k)}L${n(cx + k)} ${n(cy + k)}" ${line} fill="none"/>`;
+      out.push({ kind: cell.kind, cx, cy, r });
     } else {
       // Lichte Maße nach Angabe, höchstens so groß, dass ringsum noch 1 cm Wand bleibt
       const la = cell.ow && cell.ow > 0 ? Math.max(1, Math.min(cell.ow, to - from - 2)) : undefined;
@@ -92,12 +86,37 @@ function shaftCells(w: number, h: number, f: Furniture): string {
       const [lx, ly] = along ? [la, lc] : [lc, la];
       if (lx) [x0, x1] = [cx - lx / 2, cx + lx / 2];
       if (ly) [y0, y1] = [cy - ly / 2, cy + ly / 2];
-      s += rect(x0, y0, x1 - x0, y1 - y0, "#ffffff", ` ${line}`);
-      if (cell.kind === "flue") s += `<path d="M${n(x0)} ${n(y0)}L${n(x0)} ${n(y1)}L${n(x1)} ${n(y1)}Z" fill="${ink}"/>`;
-      if (cell.kind === "exhaust" || cell.kind === "supply") s += `<path d="M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}" ${line} fill="none"/>`;
-      if (cell.kind === "supply") s += `<path d="M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}" ${line} fill="none"/>`;
+      out.push({ kind: cell.kind, cx, cy, x0, y0, x1, y1 });
     }
   });
+  return out;
+}
+
+/**
+ * Baukörper mit Schächten in der Draufsicht. Zeichen wie in Bauplänen üblich: Schornstein mit halb
+ * geschwärzter Öffnung, Abluft mit einer Diagonale, Zuluft mit Kreuz, Installationsschacht als freie Öffnung.
+ */
+function shaftCells(w: number, h: number, f: Furniture): string {
+  const ink = "#3a3a3a";
+  const line = `stroke="${ink}" stroke-width="1"`;
+  let s = f.round && f.cells!.length === 1 ? `<ellipse cx="0" cy="0" rx="${n(w / 2)}" ry="${n(h / 2)}" fill="${WALL_COLOR}"/>` : rect(-w / 2, -h / 2, w, h, WALL_COLOR);
+  for (const o of shaftOpenings(w, h, f)) {
+    const { cx, cy, kind } = o;
+    if ("r" in o) {
+      const r = o.r;
+      const k = r * Math.SQRT1_2;
+      s += `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="#ffffff" ${line}/>`;
+      if (kind === "flue") s += `<path d="M${n(cx - k)} ${n(cy - k)}A${n(r)} ${n(r)} 0 0 0 ${n(cx + k)} ${n(cy + k)}Z" fill="${ink}"/>`;
+      if (kind === "exhaust" || kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy + k)}L${n(cx + k)} ${n(cy - k)}" ${line} fill="none"/>`;
+      if (kind === "supply") s += `<path d="M${n(cx - k)} ${n(cy - k)}L${n(cx + k)} ${n(cy + k)}" ${line} fill="none"/>`;
+    } else {
+      const { x0, y0, x1, y1 } = o;
+      s += rect(x0, y0, x1 - x0, y1 - y0, "#ffffff", ` ${line}`);
+      if (kind === "flue") s += `<path d="M${n(x0)} ${n(y0)}L${n(x0)} ${n(y1)}L${n(x1)} ${n(y1)}Z" fill="${ink}"/>`;
+      if (kind === "exhaust" || kind === "supply") s += `<path d="M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}" ${line} fill="none"/>`;
+      if (kind === "supply") s += `<path d="M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}" ${line} fill="none"/>`;
+    }
+  }
   return s;
 }
 

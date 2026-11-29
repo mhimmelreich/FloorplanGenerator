@@ -94,9 +94,29 @@ test("Geschosse eines Objekts lassen sich umschalten und zählen gemeinsam", asy
   await floors.nth(1).click();
   await app.page.waitForFunction((id) => location.hash === `#plan=${id}`, SAVED_UPPER);
   assert.equal(await app.page.locator("#floors button.active").textContent(), "Obergeschoss");
+  await app.open();
 });
 
 test("3D-Ansicht öffnet sich", async () => {
   await app.page.click('[data-view="3d"]');
   await app.page.waitForSelector("#stage3d canvas", { timeout: 15000 });
+  await app.page.waitForTimeout(1500);
+  // Mitte des Betts in Bildschirmkoordinaten suchen: An der Stelle wählt ein Klick ein Möbel
+  const box = (await app.page.locator("#stage3d canvas").boundingBox())!;
+  const bed = (await app.stored()).furniture.findIndex((f: any) => f.type === "bed_double");
+  const before = (await app.stored()).furniture[bed];
+  let hit: [number, number] | undefined;
+  for (let gy = 0.2; gy < 0.9 && !hit; gy += 0.05)
+    for (let gx = 0.1; gx < 0.9 && !hit; gx += 0.04) {
+      await app.page.mouse.click(box.x + box.width * gx, box.y + box.height * gy);
+      if ((await app.page.locator("#pick3d-name").textContent()) === "Doppelbett" && (await app.page.locator("#pick3d").isVisible())) hit = [box.x + box.width * gx, box.y + box.height * gy];
+    }
+  assert.ok(hit, "Bett in 3D gefunden");
+  await app.page.mouse.move(hit[0], hit[1]);
+  await app.page.mouse.down();
+  await app.page.mouse.move(hit[0] + 30, hit[1] + 10, { steps: 5 });
+  await app.page.mouse.up();
+  await app.settled();
+  const after = (await app.stored()).furniture[bed];
+  assert.ok(Math.hypot(after.x - before.x, after.y - before.y) > 5, "Bett wurde verschoben");
 });

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { FloorPlan, FurnitureLook } from "../shared/schema.ts";
-import { STYLED } from "../shared/furniture.ts";
+import { shaftOpenings, STYLED } from "../shared/furniture.ts";
 import { wallBlocks } from "../shared/render.ts";
 
 type Furniture = FloorPlan["furniture"][number];
@@ -57,6 +57,7 @@ const GLASS = new THREE.MeshStandardMaterial({ color: 0xbfe2ea, transparent: tru
 const POT = mat(0x9a6b4a);
 const SOIL = mat(0x4a3a2c);
 const WALL = mat(0xe9e6e1);
+const SHAFT_HOLE = mat(0x2b2b2b);
 const CONCRETE = mat(0xc9c7c2, { side: THREE.DoubleSide });
 const WALL_TOP = mat(0xa39b9c);
 
@@ -167,6 +168,8 @@ export class View3D {
 
   /** Wird gerufen, wenn ein Möbel angeklickt wurde (Index im Plan) oder die Auswahl endet */
   onPick?: (index: number | undefined, kind: "furniture" | "window") => void;
+  /** Wird gerufen, wenn ein Möbel mit der Maus verschoben wurde: Versatz in cm im Plan */
+  onMove?: (index: number, dx: number, dy: number) => void;
   private picked?: number;
   private mark?: THREE.BoxHelper;
   private items: THREE.Object3D[] = [];
@@ -201,15 +204,57 @@ export class View3D {
   private watchClicks() {
     const el = this.renderer.domElement;
     let down: { x: number; y: number } | undefined;
-    el.addEventListener("pointerdown", (event) => (down = { x: event.clientX, y: event.clientY }));
+    const rayAt = (event: PointerEvent) => {
+      const box = el.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1), this.camera);
+      return ray;
+    };
+    // Ziehen an einem Möbel verschiebt es über den Boden, Ziehen daneben dreht die Ansicht
+    let drag: { index: number; item: THREE.Object3D; plane: THREE.Plane; start: THREE.Vector3; origin: THREE.Vector3; moved: boolean } | undefined;
+    el.addEventListener("pointerdown", (event) => {
+      down = { x: event.clientX, y: event.clientY };
+      if (event.button !== 0) return;
+      const hit = rayAt(event).intersectObjects(this.items, true)[0];
+      let o: THREE.Object3D | null = hit?.object ?? null;
+      while (o && o.userData.furniture === undefined) o = o.parent;
+      if (!hit || !o) return;
+      drag = { index: o.userData.furniture as number, item: o, plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y), start: hit.point.clone(), origin: o.position.clone(), moved: false };
+      this.controls.enabled = false;
+      el.setPointerCapture(event.pointerId);
+    });
+    el.addEventListener("pointermove", (event) => {
+      if (!drag || !down) return;
+      if (!drag.moved && Math.hypot(event.clientX - down.x, event.clientY - down.y) <= 4) return;
+      const at = rayAt(event).ray.intersectPlane(drag.plane, new THREE.Vector3());
+      if (!at) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        this.pick(drag.index);
+        this.onPick?.(drag.index, "furniture");
+      }
+      drag.item.position.set(drag.origin.x + at.x - drag.start.x, drag.origin.y, drag.origin.z + at.z - drag.start.z);
+      this.mark?.update();
+    });
+    el.addEventListener("pointercancel", () => {
+      if (drag) drag.item.position.copy(drag.origin);
+      drag = undefined;
+      this.controls.enabled = true;
+    });
     el.addEventListener("pointerup", (event) => {
+      const moved = drag;
+      drag = undefined;
+      this.controls.enabled = true;
+      if (moved?.moved) {
+        down = undefined;
+        this.onMove?.(moved.index, (moved.item.position.x - moved.origin.x) / M, (moved.item.position.z - moved.origin.z) / M);
+        return;
+      }
       const from = down;
       down = undefined;
       // Nur ein Klick ohne Ziehen wählt aus, Ziehen dreht die Ansicht
       if (!from || event.button !== 0 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4) return;
-      const box = el.getBoundingClientRect();
-      const ray = new THREE.Raycaster();
-      ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, -((event.clientY - box.top) / box.height) * 2 + 1), this.camera);
+      const ray = rayAt(event);
       let found: number | undefined;
       let kind: "furniture" | "window" = "furniture";
       for (const hit of ray.intersectObjects([...this.items, ...this.windowParts], true)) {
@@ -772,6 +817,11 @@ export class View3D {
         // Baukörper auf Raumhöhe, rund als (elliptischer) Zylinder
         if (f.round) cyl(0, 0, w / 2, 0, WALL_H, WALL, w / 2, 1, h / w);
         else whole(0, WALL_H, WALL);
+        // Schachtöffnungen als dunkle Vertiefung auf der Oberseite
+        for (const o of shaftOpenings(w, h, f)) {
+          if ("r" in o) cyl(o.cx, o.cy, o.r, WALL_H - 1, WALL_H + 0.4, SHAFT_HOLE);
+          else part(o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0, WALL_H - 1, WALL_H + 0.4, SHAFT_HOLE);
+        }
         break;
       case "stairs_straight":
       case "stairs_winder_left":

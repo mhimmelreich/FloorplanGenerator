@@ -253,6 +253,13 @@ async function open3d() {
     if (!view3d) {
       view3d = new (await import("./view3d.ts")).View3D($("stage3d"));
       view3d.onPick = showPick3d;
+      view3d.onMove = (index, dx, dy) => {
+        picked3d = index;
+        change3d((f) => {
+          f.x = Math.round((f.x + dx) * 10) / 10;
+          f.y = Math.round((f.y + dy) * 10) / 10;
+        });
+      };
     }
     view3d.pick(undefined);
     showPick3d(undefined);
