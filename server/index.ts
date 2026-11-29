@@ -231,6 +231,8 @@ interface Meta {
   user?: string;
   userName?: string;
   name?: string;
+  /** Objekt, zu dem die Erkennung gehört: Geschosse eines Hauses tragen denselben Namen */
+  project?: string;
 }
 const metaFile = (dir: string, id: string) => path.join(dir, `${id}.meta.json`);
 function readMeta(dir: string, id: string): Meta {
@@ -293,6 +295,7 @@ app.get("/api/history", (_req, res) => {
           id,
           time,
           title: meta.name || saved.plan.title,
+          project: meta.project,
           rooms: saved.plan.rooms.map((r) => r.name),
           edited: saved.edited,
           team,
@@ -327,6 +330,11 @@ app.patch("/api/history/:id", (req, res) => {
   if (!found) return;
   const meta = readMeta(found.dir, found.id);
   if (typeof req.body?.name === "string") meta.name = req.body.name.trim().slice(0, 80);
+  if (typeof req.body?.project === "string") {
+    const project = req.body.project.trim().slice(0, 80);
+    if (project) meta.project = project;
+    else delete meta.project;
+  }
   if (typeof req.body?.team === "string") {
     if (!auth.isAdmin(auth.user(res)) || !auth.teams().some((t) => t.id === req.body.team)) {
       res.status(403).json({ error: "Verschieben dürfen nur Administratoren, und nur in ein vorhandenes Team." });

@@ -77,6 +77,7 @@ function updateView() {
   }
   // Startseite: Upload und gespeicherte Erkennungen, der geöffnete Plan bleibt in den anderen Reitern erhalten
   const home = tab === "home";
+  $("floors").classList.toggle("off", home);
   if (home) {
     upload.hidden = false;
     source.hidden = true;
@@ -759,6 +760,7 @@ function show(plan: FloorPlan, cost?: Cost, image?: string, saved?: string) {
   // Stand, der auf dem Server liegt: Basis für das automatische Speichern
   storedPlan = saved ? JSON.stringify(editor.currentPlan()) : undefined;
   setSaveState(saved ? "saved" : "none");
+  showFloors();
   history.replaceState(null, "", saved ? `#plan=${saved}` : location.pathname + location.search);
   costLine.hidden = !cost;
   if (cost) {
@@ -872,7 +874,12 @@ interface HistoryEntry {
   team?: string;
   teamName?: string;
   by?: string;
+  /** Objekt, zu dem die Erkennung gehört */
+  project?: string;
 }
+
+/** Zuletzt geladene Liste, für die Geschosse eines Objekts */
+let historyEntries: HistoryEntry[] = [];
 
 async function loadHistory() {
   try {
@@ -893,7 +900,30 @@ async function loadHistory() {
     };
     const list = $("history-list");
     list.replaceChildren();
+    historyEntries = data.entries;
+    showFloors();
+    // Geschosse eines Objekts stehen zusammen, an der Stelle des jüngsten Eintrags
+    const projects = [...new Set(data.entries.map((e) => e.project).filter((p): p is string => Boolean(p)))];
+    const names = document.createElement("datalist");
+    names.id = "project-names";
+    for (const p of projects) names.append(new Option(p));
+    list.append(names);
+    const ordered: HistoryEntry[] = [];
     for (const entry of data.entries) {
+      if (ordered.includes(entry)) continue;
+      ordered.push(...(entry.project ? data.entries.filter((e) => e.project === entry.project).sort((a, b) => a.time.localeCompare(b.time)) : [entry]));
+    }
+    let heading: string | undefined;
+    for (const entry of ordered) {
+      if (entry.project !== heading) {
+        heading = entry.project;
+        if (heading) {
+          const head = document.createElement("li");
+          head.className = "project-head";
+          head.textContent = heading;
+          list.append(head);
+        }
+      }
       const button = document.createElement("button");
       button.type = "button";
       button.className = "open";
@@ -940,6 +970,34 @@ async function loadHistory() {
         input.select();
       });
       item.append(rename);
+      if (entry.project) item.classList.add("in-project");
+
+      // Objekt: Geschosse eines Hauses bekommen denselben Namen und lassen sich dann im Plan umschalten
+      const project = document.createElement("button");
+      project.type = "button";
+      project.className = "secondary act";
+      project.textContent = "Objekt";
+      project.title = "Einem Objekt zuordnen: Mehrere Geschosse eines Hauses bekommen denselben Objektnamen und lassen sich dann über dem Plan umschalten.";
+      project.addEventListener("click", () => {
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = entry.project ?? "";
+        input.placeholder = "Name des Objekts, leer löst die Zuordnung";
+        input.className = "rename-input";
+        input.setAttribute("list", "project-names");
+        const done = (save: boolean) => {
+          if (save && input.value.trim() !== (entry.project ?? "")) void change(entry.id, "PATCH", { project: input.value });
+          else void loadHistory();
+        };
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") done(true);
+          if (e.key === "Escape") done(false);
+        });
+        input.addEventListener("blur", () => done(true));
+        button.replaceWith(input);
+        input.focus();
+      });
+      item.append(project);
 
       if (data.admin && data.teams.length > 1) {
         const team = document.createElement("select");
@@ -977,6 +1035,37 @@ async function loadHistory() {
     $("history").hidden = !data.entries.length;
   } catch {
     $("history").hidden = true;
+  }
+}
+
+/** Die Geschosse des Objekts, zu dem die offene Erkennung gehört, in der Reihenfolge ihrer Entstehung */
+function floorsOfOpen(): HistoryEntry[] {
+  const project = historyEntries.find((e) => e.id === savedId)?.project;
+  return project ? historyEntries.filter((e) => e.project === project).sort((a, b) => a.time.localeCompare(b.time)) : [];
+}
+
+/** Leiste über dem Plan zum Umschalten zwischen den Geschossen eines Objekts */
+function showFloors() {
+  const bar = $("floors");
+  const floors = floorsOfOpen();
+  bar.hidden = floors.length < 2;
+  bar.replaceChildren();
+  if (bar.hidden) return;
+  const label = document.createElement("span");
+  label.className = "floors-label";
+  label.textContent = floors[0].project ?? "";
+  bar.append(label);
+  for (const floor of floors) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = floor.id === savedId ? "active" : "secondary";
+    button.textContent = floor.title;
+    button.addEventListener("click", async () => {
+      if (floor.id === savedId) return;
+      await saveNow();
+      await openSaved(floor.id);
+    });
+    bar.append(button);
   }
 }
 
@@ -1077,7 +1166,7 @@ $("pdf").addEventListener("click", async () => {
 initBanner(editor);
 initLibrary(editor);
 initMap(editor);
-initArea(editor);
+initArea(editor, () => floorsOfOpen().map((f) => ({ id: f.id, title: f.title, current: f.id === savedId })));
 $("clear-swings").addEventListener("click", () => {
   let count = 0;
   editor.change((plan) => (count = clearDoorSwings(plan)));

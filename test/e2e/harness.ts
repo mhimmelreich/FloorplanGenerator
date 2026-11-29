@@ -12,6 +12,8 @@ export const PORT = 3190;
 export const BASE = `http://localhost:${PORT}`;
 /** Kennung der gespeicherten Erkennung, die jeder Testlauf vorfindet (Beispielplan) */
 export const SAVED = "2026-01-01T00-00-00-000Z";
+/** Zweite gespeicherte Erkennung, als weiteres Geschoss */
+export const SAVED_UPPER = "2026-01-02T00-00-00-000Z";
 
 type Page = import("playwright").Page;
 
@@ -38,6 +40,9 @@ export async function startApp(): Promise<App> {
   const debug = path.join(tmp, "debug");
   fs.mkdirSync(debug);
   fs.copyFileSync(path.join(root, "examples/wohnung-mitte.json"), path.join(debug, `${SAVED}.json`));
+  const upper = JSON.parse(fs.readFileSync(path.join(root, "examples/wohnung-mitte.json"), "utf8"));
+  upper.title = "Obergeschoss";
+  fs.writeFileSync(path.join(debug, `${SAVED_UPPER}.json`), JSON.stringify(upper));
   const server: ChildProcess = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
     cwd: root,
     env: { ...process.env, APP_PASSWORD: "geheim", PORT: String(PORT), FLOORPLAN_DEBUG_DIR: debug, FLOORPLAN_ASSETS_DIR: path.join(tmp, "assets"), ANTHROPIC_API_KEY: "" },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { after, before, test } from "node:test";
-import { startApp, type App } from "./harness.ts";
+import { SAVED, SAVED_UPPER, startApp, type App } from "./harness.ts";
 
 let app: App;
 before(async () => {
@@ -72,7 +72,28 @@ test("PDF-Export liefert ein PDF im Format A4 quer", async () => {
   assert.equal(data.subarray(0, 5).toString(), "%PDF-");
   assert.ok(data.includes("/MediaBox [0 0 841.89 595.28]"));
   assert.ok(data.length > 100000);
-  fs.copyFileSync(await file.path(), process.env.E2E_PDF || "/dev/null");
+  if (process.env.E2E_PDF) fs.copyFileSync(await file.path(), process.env.E2E_PDF);
+});
+
+test("Geschosse eines Objekts lassen sich umschalten und zählen gemeinsam", async () => {
+  await app.page.evaluate(
+    async (ids) => {
+      for (const id of ids) await fetch(`/api/history/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "Musterhaus" }) });
+    },
+    [SAVED, SAVED_UPPER],
+  );
+  await app.open();
+  const floors = app.page.locator("#floors button");
+  await floors.first().waitFor();
+  assert.deepEqual(await floors.allTextContents(), ["Erdgeschoss", "Obergeschoss"]);
+  await app.page.click("#area-open");
+  await app.page.locator("#area-object").waitFor();
+  const num = async (id: string) => Number((await app.page.locator(id).textContent())!.replace(",", "."));
+  assert.ok((await num("#area-object")) > (await num("#area-total")) * 1.5);
+  await app.page.click("#area-close");
+  await floors.nth(1).click();
+  await app.page.waitForFunction((id) => location.hash === `#plan=${id}`, SAVED_UPPER);
+  assert.equal(await app.page.locator("#floors button.active").textContent(), "Obergeschoss");
 });
 
 test("3D-Ansicht öffnet sich", async () => {

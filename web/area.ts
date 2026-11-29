@@ -1,10 +1,19 @@
 import { defaultShare, livingAreas } from "../shared/area.ts";
+import { FloorPlan } from "../shared/schema.ts";
 import type { Editor } from "./editor.ts";
+
+interface Floor {
+  id: string;
+  title: string;
+  current: boolean;
+}
 
 const de = (v: number) => v.toFixed(2).replace(".", ",");
 
 /** Wohnflächenaufstellung: Tabelle je Raum mit Abzügen, Summe, Kopieren und CSV */
-export function initArea(editor: Editor) {
+export function initArea(editor: Editor, floors: () => Floor[] = () => []) {
+  /** Wohnflächen der übrigen Geschosse des Objekts, beim Öffnen geladen */
+  let others: { title: string; total: number }[] = [];
   const dialog = document.getElementById("areadialog") as HTMLDialogElement;
   const table = document.getElementById("area-table") as HTMLTableElement;
   const status = document.getElementById("area-status")!;
@@ -14,7 +23,14 @@ export function initArea(editor: Editor) {
     const plan = editor.currentPlan();
     if (!plan) return [];
     const { rows, total } = livingAreas(plan);
-    return [head, ...rows.map((r) => [r.name, de(r.floor), de(r.bodies), de(r.half), de(r.none), String(r.share), de(r.living)]), ["Summe", "", "", "", "", "", de(total)]];
+    const sum = (label: string, value: number) => [label, "", "", "", "", "", de(value)];
+    return [
+      head,
+      ...rows.map((r) => [r.name, de(r.floor), de(r.bodies), de(r.half), de(r.none), String(r.share), de(r.living)]),
+      sum("Summe", total),
+      ...others.map((o) => sum(o.title, o.total)),
+      ...(others.length ? [sum("Objekt gesamt", total + others.reduce((s, o) => s + o.total, 0))] : []),
+    ];
   };
 
   const build = () => {
@@ -31,7 +47,14 @@ export function initArea(editor: Editor) {
             `<tr><td></td><td>${de(r.floor)}</td><td>${r.bodies ? de(r.bodies) : "–"}</td><td>${input(r.id, "half", r.half, 999, "0.1")}</td><td>${input(r.id, "none", r.none, 999, "0.1")}</td><td>${input(r.id, "share", r.share, 100, "5")}</td><td data-living="${r.id}">${de(r.living)}</td></tr>`,
         )
         .join("") +
-      `</tbody><tfoot><tr><td>Summe</td><td colspan="5"></td><td id="area-total">${de(total)}</td></tr></tfoot>`;
+      `</tbody><tfoot><tr><td>Summe</td><td colspan="5"></td><td id="area-total">${de(total)}</td></tr>` +
+      others.map(() => `<tr class="other"><td></td><td colspan="5"></td><td></td></tr>`).join("") +
+      (others.length ? `<tr><td>Objekt gesamt</td><td colspan="5"></td><td id="area-object">${de(total + others.reduce((s, o) => s + o.total, 0))}</td></tr>` : "") +
+      `</tfoot>`;
+    table.querySelectorAll("tfoot tr.other").forEach((tr, i) => {
+      tr.firstElementChild!.textContent = others[i].title;
+      tr.lastElementChild!.textContent = de(others[i].total);
+    });
     // Raumnamen als Text setzen, nie als HTML
     table.querySelectorAll("tbody tr").forEach((tr, i) => (tr.firstElementChild!.textContent = rows[i].name));
     status.textContent = "";
@@ -52,10 +75,26 @@ export function initArea(editor: Editor) {
     build();
   });
 
-  document.getElementById("area-open")!.addEventListener("click", () => {
+  document.getElementById("area-open")!.addEventListener("click", async () => {
     if (!editor.currentPlan()) return;
+    others = [];
     build();
     dialog.showModal();
+    // Übrige Geschosse des Objekts nachladen und unter der Summe ausweisen
+    const loaded = await Promise.all(
+      floors()
+        .filter((f) => !f.current)
+        .map(async (f) => {
+          try {
+            const saved = await (await fetch(`/api/history/${f.id}`)).json();
+            return [{ title: f.title, total: livingAreas(FloorPlan.parse(saved.plan)).total }];
+          } catch {
+            return [];
+          }
+        }),
+    );
+    others = loaded.flat();
+    if (others.length) build();
   });
   document.getElementById("area-close")!.addEventListener("click", () => dialog.close());
   document.getElementById("area-copy")!.addEventListener("click", async () => {

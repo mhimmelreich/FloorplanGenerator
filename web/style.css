@@ -341,3 +341,10 @@ body { padding-bottom: 28px; }
 .areatable tfoot td { font-weight: 700; border-bottom: none; }
 #area-open { --ic: url("/icons/ruler.svg"); }
 .areadialog button { white-space: nowrap; }
+.floors { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.floors-label { font-weight: 600; margin-right: 6px; }
+.floors button { padding: 5px 12px; font-size: 14px; }
+.history li.project-head { font-weight: 600; margin-top: 8px; }
+.history li.in-project { margin-left: 16px; }
+.floors[hidden], .floors.off { display: none; }
+.areatable tfoot tr.other td { font-weight: 400; }
