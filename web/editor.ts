@@ -64,7 +64,7 @@ type Furniture = FloorPlan["furniture"][number];
 
 const HINTS: Record<Tool, string> = {
   select:
-    "Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, skalieren, drehen und gruppieren lassen. Bei gewendelten Treppen zieht der orange Griff den Antritt. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hebt das Einrasten überall auf. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
+    "Eine erkannte Wand wandert beim Ziehen als Ganzes, auch über mehrere Räume, mit Umschalt nur das Stück dieses Raums. Die schrägen Griffe an ihren Enden ziehen die Raumecke samt beider Wände. Möbel, Raumnamen, Türen und eingezogene Mauern anklicken. Strg+Klick wählt mehrere Möbel, die sich gemeinsam verschieben, skalieren, drehen und gruppieren lassen. Bei gewendelten Treppen zieht der orange Griff den Antritt. Türen und Fenster lassen sich entlang der Wände und auf andere Wände ziehen, die alte Öffnung schließt sich. Die Griffe an ihren Rändern ändern die Breite. Möbel ziehen, an den Griffen skalieren und am runden Griff drehen. Alt hebt das Einrasten überall auf. Mausrad zoomt, Ziehen auf freier Fläche oder mit der mittleren Maustaste verschiebt den Ausschnitt. Tasten: R dreht um 90°, Entf löscht, Strg+Z macht rückgängig.",
   "wall-add":
     "Beginne auf einer vorhandenen Wand und ziehe in ihrer Richtung weiter: Die neue Mauer übernimmt Dicke und Flucht. Quer dazu gezogen gilt die eingestellte Dicke. Ein Klick auf eine Wand übernimmt nur ihre Dicke. Beim Ziehen gilt: Sie rastet waagerecht, senkrecht oder parallel zur angeklickten Wand ein, Alt zieht frei. Enden nahe einer Wand schließen von selbst an.",
   "wall-remove": "Ziehe eine Linie entlang des Wandstücks, das entfernt werden soll.",
@@ -143,6 +143,8 @@ export class Editor {
     wallHandle?: { key: "a" | "b" | "l" | "r"; a: Point; b: Point; thickness: number };
     bannerBox?: { x: number; y: number; w: number; h: number };
     edge?: ReturnType<Editor["grabEdge"]>;
+    /** Ecke eines Raums: die beiden Wände, die sich dort treffen */
+    corner?: ReturnType<Editor["grabEdge"]>[];
     /** Ausgangslage aller gemeinsam gezogenen Möbel */
     group?: { index: number; x: number; y: number; w?: number; h?: number; rotation?: number }[];
     /** Rand einer Tür oder eines Fensters, der gezogen wird (ändert die Breite) */
@@ -915,9 +917,12 @@ export class Editor {
         wallMark: this.edgeMark(),
         cellMark: this.cellMark(),
         zoom: this.zoom.k,
+        // Beim Ziehen an einer Wand bleibt die Seite stehen, sonst läuft die Wand der Maus davon
+        page: this.drag?.moved && (this.drag.edge || this.drag.corner) ? this.pinned : undefined,
       });
       const full = this.container.querySelector("svg")!.viewBox.baseVal;
       this.base = { x: full.x, y: full.y, w: full.width, h: full.height };
+      if (!this.drag) this.pinned = { x: this.base.x, y: this.base.y, w: this.base.w };
       this.applyZoom();
       const kind = this.selected?.kind;
       this.ui.rotate.disabled = kind !== "furniture";
@@ -1362,6 +1367,8 @@ export class Editor {
     );
   }
 
+  /** Lage der Seite vor dem laufenden Zug */
+  private pinned?: { x: number; y: number; w: number };
   /** Baukörper, der gerade aufgezogen wird */
   private bodyDraw?: { start: Point; index: number; free?: boolean };
   private wallFree?: { key: string; free: Set<string> };
@@ -1383,7 +1390,7 @@ export class Editor {
     const { g, side } = this.edgeSides(this.selected.index);
     const depth = g.opposite ?? -side * 30;
     const shift = (q: Point) => ({ x: q.x + g.nrm.x * depth, y: q.y + g.nrm.y * depth });
-    return [g.a, g.b, shift(g.b), shift(g.a)];
+    return [g.ends.a, g.ends.b, shift(g.ends.b), shift(g.ends.a)];
   }
   private others?: { wall: object; count: number; probe: ReturnType<typeof wallProbe> };
 
@@ -1400,7 +1407,7 @@ export class Editor {
    * Griffe der ausgewählten Mauer: an den Enden für die Länge, an den Längsseiten für die Dicke.
    * Eine Seite, die an einer anderen Wand anliegt, bekommt keinen Griff.
    */
-  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" | "own" | "opp" | "div"; deg?: number; index?: number })[] {
+  private wallHandles(): (Point & { key: "a" | "b" | "l" | "r" | "own" | "opp" | "div" | "ca" | "cb"; deg?: number; index?: number })[] {
     const plan = this.plan;
     const body = this.body();
     if (body && (body.cells?.length ?? 0) > 1) {
@@ -1418,8 +1425,10 @@ export class Editor {
       const out = (this.unit() / this.zoom.k) * 0.8;
       const deg = (Math.atan2(g.b.y - g.a.y, g.b.x - g.a.x) * 180) / Math.PI;
       const at = (o: number) => ({ x: mid.x + g.nrm.x * o, y: mid.y + g.nrm.y * o, deg });
-      const hs: (Point & { key: "own" | "opp"; deg?: number })[] = [{ key: "own", ...at(side * out) }];
+      const hs: (Point & { key: "own" | "opp" | "ca" | "cb"; deg?: number })[] = [{ key: "own", ...at(side * out) }];
       if (g.opposite !== undefined) hs.push({ key: "opp", ...at(g.opposite - side * out) });
+      // Ecken des Raums an dieser Kante: Ziehen verschiebt beide Wände, die sich dort treffen
+      hs.push({ key: "ca", x: g.a.x, y: g.a.y, deg: deg + 45 }, { key: "cb", x: g.b.x, y: g.b.y, deg: deg + 45 });
       return hs;
     }
     const w = this.selected?.kind === "wall" && this.multi.length <= 1 ? plan?.walls[this.selected.index] : undefined;
@@ -1617,7 +1626,7 @@ export class Editor {
   }
 
   /** Bereitet das Verschieben einer Raumwand vor: alle Kanten derselben Wand, ihre Öffnungen und Fluchten */
-  private grabEdge(index: number) {
+  private grabEdge(index: number, chain = true) {
     const plan = this.plan!;
     const poly = plan.rooms[Math.floor(index / 1000)].polygon;
     const a = poly[index % 1000];
@@ -1644,12 +1653,39 @@ export class Editor {
         } else lines.push(off(q));
       });
     }
+    // Die ganze Wand: Kanten anderer Räume, die in derselben Flucht anschließen (auch über eine Querwand hinweg)
+    let lo = 0;
+    let hi = len;
+    for (let grown = chain; grown; ) {
+      grown = false;
+      const offs = [...points.keys()].map(off);
+      for (const r of plan.rooms) {
+        r.polygon.forEach((q, i) => {
+          const e = r.polygon[(i + 1) % r.polygon.length];
+          if (points.has(q) && points.has(e)) return;
+          const l = Math.hypot(e.x - q.x, e.y - q.y);
+          if (l < 1 || Math.abs((e.x - q.x) * d.y - (e.y - q.y) * d.x) / l > 0.03) return;
+          const o = off(q);
+          if (!offs.some((v) => Math.abs(v - o) < 1)) return;
+          const from = Math.min(along(q), along(e));
+          const to = Math.max(along(q), along(e));
+          if (from > hi + 70 || to < lo - 70) return;
+          points.set(q, { ...q });
+          points.set(e, { ...e });
+          lo = Math.min(lo, from);
+          hi = Math.max(hi, to);
+          grown = true;
+        });
+      }
+    }
+    const ends = { a: { x: a.x + d.x * lo, y: a.y + d.y * lo }, b: { x: a.x + d.x * hi, y: a.y + d.y * hi } };
+    for (let i = lines.length - 1; i >= 0; i--) if ([...points.keys()].some((q) => Math.abs(off(q) - lines[i]) < 0.01)) lines.splice(i, 1);
     const openings = [...plan.doors, ...plan.windows, ...plan.passages]
       .filter((o) => {
         // Nur Öffnungen, die in dieser Wand liegen, also parallel zu ihr verlaufen
         const l = Math.hypot(o.b.x - o.a.x, o.b.y - o.a.y) || 1;
         const parallel = Math.abs((o.b.x - o.a.x) * d.y - (o.b.y - o.a.y) * d.x) / l < 0.2;
-        return parallel && distToSegment({ x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 }, a, b) <= 45;
+        return parallel && distToSegment({ x: (o.a.x + o.b.x) / 2, y: (o.a.y + o.b.y) / 2 }, ends.a, ends.b) <= 45;
       })
       .map((o) => ({ o, a: { ...o.a }, b: { ...o.b } }));
     // Fluchten, auf die die Wand einrastet: gleiche Linie und eine Wandstärke daneben
@@ -1657,7 +1693,7 @@ export class Editor {
     // Gegenüberliegende Seite der Wand (im Nachbarraum), als Abstand quer zur Kante
     const far = [...points.keys()].map(off).filter((o) => Math.abs(o) >= 1);
     const opposite = far.length ? far.sort((x, y) => x - y)[Math.floor(far.length / 2)] : undefined;
-    return { nrm, points, openings, lines, own, a, b, off, opposite, clamp: undefined as { min: number; max: number } | undefined };
+    return { nrm, points, openings, lines, own, a, b, ends, off, opposite, clamp: undefined as { min: number; max: number } | undefined };
   }
 
   /** Lage der Wandkanten quer zur Achse a-b (Abstand von der Achse), gesucht hinter beiden Enden und entlang der Mauer. */
@@ -1874,6 +1910,14 @@ export class Editor {
         this.drag = { start: p, origin: { ...p }, moved: false, edge: g };
         return;
       }
+      if (grip && (grip.key === "ca" || grip.key === "cb")) {
+        const index = this.selected!.index;
+        const room = Math.floor(index / 1000);
+        const n = this.plan!.rooms[room].polygon.length;
+        const next = (index % 1000 + (grip.key === "ca" ? n - 1 : 1)) % n;
+        this.drag = { start: p, origin: { ...p }, moved: false, corner: [this.grabEdge(index), this.grabEdge(room * 1000 + next)] };
+        return;
+      }
       if (grip) {
         const w = this.plan!.walls[this.selected!.index];
         this.drag = { start: p, origin: { ...w.a }, moved: false, wallHandle: { key: grip.key as "a" | "b" | "l" | "r", a: { ...w.a }, b: { ...w.b }, thickness: w.thickness } };
@@ -1935,7 +1979,7 @@ export class Editor {
           },
         };
       } else if (sel?.kind === "edge") {
-        this.drag = { start: p, origin: { ...p }, moved: false, edge: this.grabEdge(sel.index) };
+        this.drag = { start: p, origin: { ...p }, moved: false, edge: this.grabEdge(sel.index, !event.shiftKey) };
       } else if (sel?.kind === "wall") {
         const w = this.plan!.walls[sel.index];
         this.drag = { start: p, origin: { ...w.a }, moved: false, wallEnd: { ...w.b } };
@@ -2105,30 +2149,39 @@ export class Editor {
         this.render();
         return;
       }
-      if (this.selected.kind === "edge" && this.drag.edge) {
-        const g = this.drag.edge;
-        let delta = Math.round(dx * g.nrm.x + dy * g.nrm.y);
-        if (!event.altKey) {
-          // In die Flucht anderer paralleler Wände einrasten
-          let reach = 9;
-          for (const base of g.own) {
-            for (const line of g.lines) {
-              const miss = line - (base + delta);
-              if (Math.abs(miss) < reach) {
-                reach = Math.abs(miss);
-                delta += miss;
+      const grabs = this.selected.kind === "edge" ? (this.drag.corner ?? (this.drag.edge ? [this.drag.edge] : [])) : [];
+      if (grabs.length) {
+        // Jede Wand wandert quer zu sich selbst. An einer Ecke bewegen sich so beide Wände, die Winkel bleiben erhalten.
+        const moves = new Map<Point, Point>();
+        const shift = (q: Point, from: Point, n: Point, delta: number) => {
+          const at = moves.get(q) ?? { ...from };
+          moves.set(q, { x: at.x + n.x * delta, y: at.y + n.y * delta });
+        };
+        for (const g of grabs) {
+          let delta = Math.round(dx * g.nrm.x + dy * g.nrm.y);
+          if (!event.altKey) {
+            // In die Flucht anderer paralleler Wände einrasten
+            let reach = 9;
+            for (const base of g.own) {
+              for (const line of g.lines) {
+                const miss = line - (base + delta);
+                if (Math.abs(miss) < reach) {
+                  reach = Math.abs(miss);
+                  delta += miss;
+                }
               }
             }
           }
+          if (g.clamp) delta = Math.max(g.clamp.min, Math.min(g.clamp.max, delta));
+          for (const [q, from] of g.points) shift(q, from, g.nrm, delta);
+          for (const { o, a, b } of g.openings) {
+            o.a = { x: a.x + g.nrm.x * delta, y: a.y + g.nrm.y * delta };
+            o.b = { x: b.x + g.nrm.x * delta, y: b.y + g.nrm.y * delta };
+          }
         }
-        if (g.clamp) delta = Math.max(g.clamp.min, Math.min(g.clamp.max, delta));
-        for (const [q, from] of g.points) {
-          q.x = from.x + g.nrm.x * delta;
-          q.y = from.y + g.nrm.y * delta;
-        }
-        for (const { o, a, b } of g.openings) {
-          o.a = { x: a.x + g.nrm.x * delta, y: a.y + g.nrm.y * delta };
-          o.b = { x: b.x + g.nrm.x * delta, y: b.y + g.nrm.y * delta };
+        for (const [q, at] of moves) {
+          q.x = at.x;
+          q.y = at.y;
         }
         this.render();
         return;

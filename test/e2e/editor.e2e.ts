@@ -97,6 +97,42 @@ test("Geschosse eines Objekts lassen sich umschalten und zählen gemeinsam", asy
   await app.open();
 });
 
+test("Erkannte Wand wandert als Ganzes, die Ecke zieht beide Wände", async () => {
+  await app.page.keyboard.press("Escape");
+  await app.page.click('[data-tool="select"]');
+  const room = async (name: string) => (await app.stored()).rooms.find((r: any) => r.name === name).polygon as { x: number; y: number }[];
+  const bottom = (poly: { y: number }[]) => Math.max(...poly.map((q) => q.y));
+  const flur = bottom(await room("Flur"));
+  const eltern = bottom(await room("Eltern"));
+  assert.equal(flur, eltern, "Unterkanten liegen in einer Flucht");
+  // Unterkante des Flurs von innen greifen und 20 cm nach oben ziehen: Eltern und Wohnen kommen mit
+  await app.click(480, flur - 3);
+  await app.drag([480, flur - 3], [480, flur - 23]);
+  await app.settled();
+  assert.equal(bottom(await room("Flur")), flur - 20);
+  assert.equal(bottom(await room("Eltern")), eltern - 20);
+  assert.equal(bottom(await room("Wohnen")), flur - 20);
+  // Ecke unten rechts im Wohnen: nach links oben ziehen, beide Wände wandern
+  const before = await room("Wohnen");
+  const right = Math.max(...before.map((q) => q.x));
+  await app.click(1207, flur - 22);
+  const corners = await app.page.evaluate(() =>
+    [...document.querySelectorAll('#graphic svg rect[fill="#fff"][stroke="#2f7fd1"]')].map((r) => r.getAttribute("transform")!.match(/translate\(([-\d.]+) ([-\d.]+)\)/)!.slice(1).map(Number)),
+  );
+  const corner = corners.find(([x, y]) => Math.abs(x - right) < 1 && Math.abs(y - (flur - 20)) < 1);
+  assert.ok(corner, `Eckgriff vorhanden: ${JSON.stringify(corners)}`);
+  await app.drag(corner as [number, number], [right - 30, flur - 50]);
+  await app.settled();
+  const after = await room("Wohnen");
+  assert.equal(Math.max(...after.map((q) => q.x)), right - 30);
+  assert.equal(bottom(after), flur - 50);
+  for (let i = 0; i < after.length; i++) {
+    const a = after[i];
+    const b = after[(i + 1) % after.length];
+    assert.ok(Math.min(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) < 0.01, "Kanten bleiben rechtwinklig");
+  }
+});
+
 test("Touch: zwei Finger zoomen, ohne den Plan zu ändern", async () => {
   await app.page.keyboard.press("Escape");
   await app.settled();

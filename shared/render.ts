@@ -3,6 +3,8 @@ import { DIM_NOTE } from "./schema.ts";
 import { drawFurniture, FURNITURE_DEFS, WALL_COLOR } from "./furniture.ts";
 
 export interface RenderOptions {
+  /** Hält die Seite fest (linke obere Ecke und Breite in cm), statt sie an den Plan anzupassen. Im Editor während eines Zugs an einer Wand. */
+  page?: { x: number; y: number; w: number };
   /** Wandstärke der Außenwände in cm. Innenwände ergeben sich aus den Raumabständen. */
   wallThickness?: number;
   /** Hinweistext unten rechts. Leerer Text blendet ihn aus. */
@@ -678,12 +680,13 @@ export function renderSvg(plan: FloorPlan, options: RenderOptions = {}): string 
   const fx = 0.9;
   const fyTop = 0.17;
   const fyBottom = 0.13;
-  const pageW = Math.max(pw / fx, (ph / (1 - fyTop - fyBottom)) * ratio);
+  // Mit festgehaltener Seite bleibt der Ausschnitt stehen, auch wenn sich die Ausdehnung des Plans ändert
+  const pageW = options.page?.w ?? Math.max(pw / fx, (ph / (1 - fyTop - fyBottom)) * ratio);
   const pageH = pageW / ratio;
-  const vx = minX - (pageW - pw) / 2;
+  const vx = options.page?.x ?? minX - (pageW - pw) / 2;
   const availTop = pageH * fyTop;
   const availH = pageH * (1 - fyTop - fyBottom);
-  const vy = minY - availTop - (availH - ph) / 2;
+  const vy = options.page?.y ?? minY - availTop - (availH - ph) / 2;
   const u = pageW / 100; // Layout-Einheit: 1 % der Seitenbreite
 
   const out: string[] = [];
