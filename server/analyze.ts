@@ -1,3 +1,4 @@
+import { straighten } from "../shared/straighten.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { applyOpeningWidths, FloorPlan, RecognizedPlan, squareUp } from "../shared/schema.ts";
@@ -199,6 +200,8 @@ export async function analyzeFloorPlan(input: AnalyzeInput): Promise<AnalyzeResu
   for (const item of plan.furniture) {
     item.rotation = ((Math.round(item.rotation / 90) * 90) % 360 + 360) % 360;
   }
+  // Erkannte Ecken sind selten exakt: fast gerade Kanten rechtwinklig ziehen, Fluchten zusammenführen
+  straighten(plan);
   const inputTokens =
     message.usage.input_tokens +
     (message.usage.cache_creation_input_tokens ?? 0) +

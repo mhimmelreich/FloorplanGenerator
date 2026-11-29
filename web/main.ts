@@ -1,3 +1,4 @@
+import { straighten } from "../shared/straighten.ts";
 import { imagePdf } from "./pdf.ts";
 import { initArea } from "./area.ts";
 import { initAccount } from "./account.ts";
@@ -1094,6 +1095,12 @@ async function openSaved(id: string) {
 
 $("save").addEventListener("click", async () => {
   if (await saveNow(true)) void loadHistory();
+});
+
+$("straighten").addEventListener("click", () => {
+  let moved = 0;
+  editor.change((plan) => (moved = straighten(plan)));
+  setStatus(moved ? `Geradegezogen: ${moved} Koordinaten angepasst.` : "Der Plan ist bereits gerade.");
 });
 
 $("revert").addEventListener("click", async () => {
