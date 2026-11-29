@@ -42,6 +42,43 @@ services:
       start_period: 20s
       start_interval: 2s
 
+  # Tägliche Sicherung beider Volumes als Archiv neben der App: je Wochentag eine Datei
+  # und je Monat eine, ältere werden dabei überschrieben.
+  # Schützt vor Bedienfehlern und kaputten Updates, nicht vor dem Ausfall des Servers.
+  backup:
+    image: alpine:3.22
+    container_name: floorplangenerator-backup
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+    volumes:
+      - debug:/data/debug:ro
+      - assets:/data/assets:ro
+      - ./backups:/backup
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    command:
+      - sh
+      - -c
+      - |
+        chmod 700 /backup
+        last=""
+        while true; do
+          today=$$(date +%F)
+          if [ "$$today" != "$$last" ]; then
+            if tar czf /backup/neu.tmp --exclude=data/debug/jobs -C / data; then
+              cp /backup/neu.tmp /backup/planwandler-monat-$$(date +%m).tar.gz
+              mv /backup/neu.tmp /backup/planwandler-tag-$$(date +%u).tar.gz
+              last=$$today
+              echo "gesichert: $$today"
+            fi
+          fi
+          sleep 3600
+        done
+
 volumes:
   debug:
   assets:

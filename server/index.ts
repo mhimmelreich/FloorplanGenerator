@@ -60,10 +60,7 @@ app.post("/api/analyze", async (req, res) => {
     res.status(403).json({ error: refused });
     return;
   }
-  const job: Job = { status: "running", started: Date.now() };
-  jobs.set(id, job);
-  console.log(`[${id}] Analyse gestartet`);
-  analyzeFloorPlan({
+  const request: JobRequest = {
     imageBase64: match[2],
     overviewBase64: overviewMatch?.[1],
     mediaType,
@@ -74,27 +71,10 @@ app.post("/api/analyze", async (req, res) => {
           .map((n) => ({ number: n.number as number, text: (n.text as string).trim().slice(0, 300) }))
       : [],
     title: typeof title === "string" ? title : undefined,
-  }).then(
-    ({ plan, cost }) => {
-      job.saved = saveDebug(match[2], mediaType, plan, user);
-      job.status = "done";
-      job.plan = plan;
-      job.cost = cost;
-      auth.finish(user, id, true, cost.usd);
-      console.log(
-        `[${id}] fertig nach ${Math.round((Date.now() - job.started) / 1000)} s, ${cost.inputTokens} Eingabe- und ${cost.outputTokens} Ausgabe-Token, ${cost.usd?.toFixed(3) ?? "?"} USD`,
-      );
-    },
-    (error) => {
-      auth.finish(user, id, false);
-      job.status = "error";
-      job.error =
-        error instanceof AnalyzeError
-          ? error.message
-          : `Unerwarteter Fehler bei der Analyse: ${error instanceof Error ? error.message : String(error)}`;
-      console.error(`[${id}] fehlgeschlagen:`, error);
-    },
-  );
+  };
+  persistJob(id, { request, user, started: Date.now(), attempts: 1 });
+  console.log(`[${id}] Analyse gestartet`);
+  runJob(id, request, user);
   res.status(202).json({ id });
 });
 
@@ -108,6 +88,91 @@ app.get("/api/analyze/:id", (req, res) => {
   }
   res.json({ status: job.status, plan: job.plan, cost: job.cost, error: job.error, saved: job.saved });
 });
+
+type JobRequest = Parameters<typeof analyzeFloorPlan>[0];
+
+/** Startet die Analyse im Hintergrund und hält den Stand unter der Auftragsnummer fest. */
+function runJob(id: string, request: JobRequest, user: User | undefined, started = Date.now()) {
+  const job: Job = { status: "running", started };
+  jobs.set(id, job);
+  analyzeFloorPlan(request).then(
+    ({ plan, cost }) => {
+      job.saved = saveDebug(request.imageBase64, request.mediaType, plan, user);
+      job.status = "done";
+      job.plan = plan;
+      job.cost = cost;
+      auth.finish(user, id, true, cost.usd);
+      forgetJob(id);
+      console.log(
+        `[${id}] fertig nach ${Math.round((Date.now() - job.started) / 1000)} s, ${cost.inputTokens} Eingabe- und ${cost.outputTokens} Ausgabe-Token, ${cost.usd?.toFixed(3) ?? "?"} USD`,
+      );
+    },
+    (error) => {
+      auth.finish(user, id, false);
+      forgetJob(id);
+      job.status = "error";
+      job.error =
+        error instanceof AnalyzeError
+          ? error.message
+          : `Unerwarteter Fehler bei der Analyse: ${error instanceof Error ? error.message : String(error)}`;
+      console.error(`[${id}] fehlgeschlagen:`, error);
+    },
+  );
+}
+
+// Laufende Aufträge liegen zusätzlich auf der Platte, damit ein Neustart der App
+// (zum Beispiel bei einer Aktualisierung) sie nicht verliert: Beim Start laufen sie noch einmal an.
+interface StoredJob {
+  request: JobRequest;
+  user?: User;
+  started: number;
+  attempts: number;
+}
+const jobDir = () => (process.env.FLOORPLAN_DEBUG_DIR ? path.join(process.env.FLOORPLAN_DEBUG_DIR, "jobs") : undefined);
+
+function persistJob(id: string, stored: StoredJob) {
+  const dir = jobDir();
+  if (!dir) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(stored));
+  } catch (error) {
+    console.error(`[${id}] Auftrag konnte nicht abgelegt werden:`, error);
+  }
+}
+
+function forgetJob(id: string) {
+  const dir = jobDir();
+  if (dir) fs.rmSync(path.join(dir, `${id}.json`), { force: true });
+}
+
+function resumeJobs() {
+  const dir = jobDir();
+  if (!dir || !fs.existsSync(dir) || !hasCredentials()) return;
+  for (const file of fs.readdirSync(dir)) {
+    if (!file.endsWith(".json")) continue;
+    const id = file.slice(0, -5);
+    try {
+      const stored: StoredJob = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+      // Höchstens ein zweiter Anlauf und nur für frische Aufträge, sonst wartet niemand mehr darauf
+      if (stored.attempts >= 2 || Date.now() - stored.started > 15 * 60_000) {
+        forgetJob(id);
+        continue;
+      }
+      persistJob(id, { ...stored, attempts: stored.attempts + 1 });
+      const refused = auth.begin(stored.user, id);
+      if (refused) {
+        forgetJob(id);
+        continue;
+      }
+      console.log(`[${id}] Analyse nach Neustart fortgesetzt`);
+      runJob(id, stored.request, stored.user, stored.started);
+    } catch (error) {
+      console.error(`[${id}] Auftrag nicht lesbar:`, error);
+      forgetJob(id);
+    }
+  }
+}
 
 interface Job {
   status: "running" | "done" | "error";
@@ -425,4 +490,5 @@ if (fs.existsSync(dist)) {
 const port = Number(process.env.PORT ?? 3000);
 app.listen(port, () => {
   console.log(`FloorplanGenerator läuft auf http://localhost:${port}`);
+  resumeJobs();
 });
