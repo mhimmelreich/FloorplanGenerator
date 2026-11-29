@@ -655,6 +655,69 @@ export class Editor {
       this.pins.splice(index, 1);
       this.placeTrace();
     });
+    // Touch: Zwei Finger zoomen und verschieben den Ausschnitt, ein Finger arbeitet wie die Maus
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch: { d: number; k: number; anchor: Point } | undefined;
+    let undoDepth = 0;
+    const middle = () => {
+      const [a, b] = [...touches.values()];
+      return { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    container.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.pointerType !== "touch") return;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (touches.size === 1) undoDepth = this.undoStack.length;
+        if (touches.size !== 2) {
+          if (touches.size > 2) event.stopImmediatePropagation();
+          return;
+        }
+        event.stopImmediatePropagation();
+        // Was der erste Finger begonnen hat, gilt nicht: beenden und zurücknehmen
+        this.up();
+        while (this.undoStack.length > undoDepth) this.undo();
+        const m = middle();
+        const anchor = this.point(m);
+        if (anchor) pinch = { d: Math.max(1, m.d), k: this.zoom.k, anchor };
+      },
+      true,
+    );
+    container.addEventListener(
+      "pointermove",
+      (event) => {
+        if (event.pointerType !== "touch" || !touches.has(event.pointerId)) return;
+        touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (!pinch || touches.size < 2) return;
+        event.stopImmediatePropagation();
+        const m = middle();
+        this.zoom.k = Math.min(12, Math.max(1, (pinch.k * m.d) / pinch.d));
+        this.applyZoom();
+        // Der Punkt, der beim Aufsetzen zwischen den Fingern lag, bleibt dort
+        const now = this.point(m);
+        if (!now) return;
+        this.zoom.x += pinch.anchor.x - now.x;
+        this.zoom.y += pinch.anchor.y - now.y;
+        this.applyZoom();
+      },
+      true,
+    );
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      container.addEventListener(
+        type,
+        (event) => {
+          if (event.pointerType !== "touch") return;
+          touches.delete(event.pointerId);
+          if (!pinch) return;
+          event.stopImmediatePropagation();
+          if (touches.size === 0) {
+            pinch = undefined;
+            if (this.selected?.kind === "furniture") this.render();
+          }
+        },
+        true,
+      );
+    }
     container.addEventListener("pointerdown", (event) => this.down(event));
     new ResizeObserver(() => this.applyZoom()).observe(container);
     container.addEventListener("pointermove", (event) => this.move(event));
@@ -1051,7 +1114,7 @@ export class Editor {
     this.render();
   }
 
-  private point(event: MouseEvent): Point | undefined {
+  private point(event: { clientX: number; clientY: number }): Point | undefined {
     const svg = this.container.querySelector("svg");
     const matrix = svg?.getScreenCTM();
     if (!matrix) return undefined;

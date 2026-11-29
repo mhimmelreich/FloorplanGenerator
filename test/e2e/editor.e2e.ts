@@ -97,6 +97,26 @@ test("Geschosse eines Objekts lassen sich umschalten und zählen gemeinsam", asy
   await app.open();
 });
 
+test("Touch: zwei Finger zoomen, ohne den Plan zu ändern", async () => {
+  await app.page.keyboard.press("Escape");
+  await app.settled();
+  const before = JSON.stringify(await app.stored());
+  const viewBox = () => app.page.evaluate(() => document.querySelector("#graphic svg")!.getAttribute("viewBox")!.split(" ").map(Number));
+  const wide = (await viewBox())[2];
+  const [cx, cy] = await app.at(600, 240);
+  const cdp = await app.page.context().newCDPSession(app.page);
+  const touch = (type: string, points: [number, number][]) => cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  await touch("touchStart", [[cx - 40, cy]]);
+  await touch("touchStart", [[cx - 40, cy], [cx + 40, cy]]);
+  for (const d of [60, 90, 120, 160]) await touch("touchMove", [[cx - d, cy], [cx + d, cy]]);
+  await touch("touchEnd", []);
+  await app.page.waitForTimeout(300);
+  assert.ok((await viewBox())[2] < wide / 2, "Ausschnitt ist vergrößert");
+  await app.settled();
+  assert.equal(JSON.stringify(await app.stored()), before);
+  await app.page.click("#zoom-reset");
+});
+
 test("3D-Ansicht öffnet sich", async () => {
   await app.page.click('[data-view="3d"]');
   await app.page.waitForSelector("#stage3d canvas", { timeout: 15000 });
